@@ -37,7 +37,7 @@ class OllamaModelManagerTests(unittest.TestCase):
 
     def test_pull_records_streamed_progress(self):
         def handler(request):
-            return httpx.Response(200, content=b'{"status":"pulling","completed":50,"total":100}\n{"status":"success"}\n')
+            return httpx.Response(200, content=b'{"status":"pulling","completed":50,"total":100}\n{"status":"pulling","completed":75,"total":100}\n{"status":"success"}\n')
         transport = httpx.MockTransport(handler)
         original = httpx.AsyncClient
         def factory(**kwargs):
@@ -48,7 +48,7 @@ class OllamaModelManagerTests(unittest.TestCase):
                 await manager._TASKS[operation_id]
             state = manager.get_operation(operation_id)
             self.assertEqual(state['status'], 'completed')
-            self.assertEqual(state['completed'], 50)
+            self.assertEqual(state['completed'], 75)
             self.assertEqual(state['total'], 100)
         asyncio.run(run())
 
