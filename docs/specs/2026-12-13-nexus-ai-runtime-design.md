@@ -1,125 +1,143 @@
-# Nexus AI Runtime Design
+# GGD Nexus — AI Employee & Computer Use Design
 
-**Status:** Proposed for review  
-**Base:** `fix/chat-history-startup-race` at `6fdd388aec9f78b237ea7e6528802c28cb34d0e0`  
-**Feature branch:** `feat/nexus-ai-runtime`
+**Status:** Revised proposal for user review  
+**Feature branch:** `feat/nexus-ai-runtime`  
+**Base:** `fix/chat-history-startup-race` at `6fdd388aec9f78b237ea7e6528802c28cb34d0e0`
 
-## Goal
+## Product goal
 
-Add a controlled, auditable agent runtime to GGD Nexus while preserving the existing Gemini, OpenRouter, Ollama, provider credential, Model Studio, and conversation features.
+GGD Nexus is an AI employee for a user's Windows computer and business. The user describes their business, goals, working preferences, folders, channels, and responsibilities in natural language. Nexus turns that context into one-time tasks and recurring schedules, performs permitted work using the real desktop and connected services, verifies outcomes, and delivers dated activity reports.
 
-The first release is a workspace file assistant. It can list directories, read text files, search text in files, and create new files inside a user-selected workspace. It cannot execute arbitrary shell commands, delete files, send messages, publish content, or modify existing files without a separate explicit approval step.
+The user should be able to keep using Nexus while work runs in the background. A compact monitor shows the real task state and can open a live view of the desktop session, including the AI pointer and visible mouse/keyboard activity. The pointer and activity must reflect actual input events, not an animation.
 
-## User-visible task lifecycle
+Preserve the working Gemini, OpenRouter, Ollama, provider credentials, Model Studio, and chat-history functionality.
 
-1. The user selects a workspace folder and asks Nexus to complete a task.
-2. Nexus creates a persistent task record and reports that it is planning.
-3. The selected provider/model proposes a structured tool call.
-4. The runtime validates the tool name and arguments against a registered schema.
-5. The workspace service resolves the path and verifies that it remains inside the selected workspace.
-6. Read/list/search actions execute within limits. A create-file action is presented for user approval before writing.
-7. Nexus records the tool call, approval decision, result summary, and final model response in the task event history.
-8. The UI shows task status, activity, pending approval, result, and any recoverable error.
+## Product principles
 
-The runtime must not claim a task succeeded until the requested operation and persistence have succeeded.
+1. **Describe the outcome, not every click.** The user can say what they want done; Nexus plans and executes a sequence of actions.
+2. **Business-aware.** A business profile stores user-provided business details, products/services, audience, brand voice, goals, channels, working hours, and operating rules. Users can discuss and revise this profile with the agent.
+3. **Real work, observable.** Desktop actions use real Windows interfaces. The monitor exposes task status, live screen, AI pointer, action history, and results.
+4. **Background operation.** Tasks can run while the user works elsewhere, and recurring tasks can run at configured times while the computer is awake and connected.
+5. **User authority.** The user can pause, stop, or take over. Nexus must not bypass Windows security prompts, UAC, MFA, CAPTCHAs, or service permission boundaries.
+6. **Truthful completion.** A task is complete only after its intended outcome is verified. Failures, partial completion, blocked steps, and missing connectivity are reported honestly.
 
-## Architecture
+## Product scope and phased delivery
 
-### Backend modules
+This is a multi-subsystem product and must be delivered in independently testable phases. The long-term vision is retained; the first milestone must not pretend all integrations already exist.
 
-- `backend/app/agents/runtime.py` — orchestrates bounded model/tool rounds and task lifecycle. It does not access the filesystem directly.
-- `backend/app/agents/schemas.py` — Pydantic request/response models for tasks, tool calls, approvals, and events.
-- `backend/app/tools/registry.py` — explicit allow-list of tool definitions, JSON schemas, and handlers.
-- `backend/app/tools/workspace.py` — workspace-root management and list/read/search/create operations.
-- `backend/app/workspace.py` — canonical path resolution, traversal and symlink containment checks, text/binary detection, and size limits.
-- `backend/app/providers/base.py` and provider adapters — add a normalized tool-call generation seam while retaining the existing plain-text `generate` interface for chat.
-- `backend/app/storage.py` — task, event, approval, and workspace metadata persistence in the existing local SQLite database.
-- `backend/app/main.py` — task/workspace/approval API endpoints; existing chat/provider endpoints remain compatible.
+### Phase 1 — Reliable local AI worker foundation
 
-### Frontend
+- Persistent task engine with queued, planning, running, waiting-for-approval, paused, completed, failed, cancelled, and interrupted states.
+- User-selected workspace and safe file operations: list, read, search, create; later edits/deletes require separately designed safeguards.
+- Native Windows desktop-control service using Windows UI Automation / Accessibility APIs first, computer vision when accessibility metadata is missing or insufficient, and real mouse/keyboard input through a dedicated controller.
+- Per-task desktop session, foreground/window awareness, screenshots, structured accessibility snapshots, action verification, bounded retries, and safe stop.
+- Background execution independent of the currently visible Nexus page.
+- Compact always-available activity monitor with live desktop preview, AI cursor, action feed, pause/stop/take-over controls, and task status.
+- Local SQLite audit trail; no provider secrets in task records or logs.
 
-- Add a Runtime task view and workspace selector to the existing navigation.
-- Add task composer, selected provider/model controls, live task status, event timeline, approval card, and final result view.
-- Extend `frontend/src/services/api.ts` with typed task/workspace/event/approval endpoints.
-- Keep current AI Command, AI Settings, and Model Studio behavior intact.
+### Phase 2 — Business memory, schedules, and daily operations
 
-## Initial tool contract
+- Editable business profile and task-specific operating instructions.
+- One-time tasks and recurring schedules (daily, selected weekdays, intervals, and user-selected local times).
+- Scheduler persists jobs and run history. It runs only while the Windows device and Nexus engine are available; missed runs are reported and handled according to an explicit catch-up policy, never silently duplicated.
+- Daily summaries and date-filterable task history, including completed work, failures, pending approvals, customer activity, and deliverables.
+- User-defined work hours, quiet hours, limits, and per-task permissions.
 
-| Tool | Behavior | Permission |
-|---|---|---|
-| `workspace.list_files` | List entries under a relative directory | Automatic |
-| `workspace.read_file` | Read a bounded UTF-8 text file | Automatic |
-| `workspace.search_files` | Search text in eligible files under a bounded traversal | Automatic |
-| `workspace.create_file` | Create a new file; never overwrite an existing file | Explicit approval |
+### Phase 3 — Business applications and publishing workflows
 
-No shell/terminal tool, delete tool, existing-file edit tool, network tool, browser tool, or arbitrary Python execution is registered in this milestone.
+- Connector/automation adapters for services the user explicitly connects and authorizes, such as YouTube, email, supported messaging platforms, storefronts, and content tools.
+- Desktop UI automation remains available for applications without a supported connector, subject to application and Windows permissions.
+- Example workflows: customer follow-up and query handling; content research, scripting, editing from a user-selected footage folder, upload and publishing; comment monitoring; digital-product preparation and delivery; order/support monitoring; routine platform checks; daily reports.
+- Each integration must be implemented and tested separately. Do not claim WhatsApp, YouTube, payment, or storefront operations work until the corresponding supported integration is connected and verified.
 
-## Security boundaries
+### Phase 4 — Advanced business workflows
 
-- The workspace root is explicitly selected by the user and stored locally. No workspace is silently inferred from the process working directory.
-- All tool paths are relative to the selected root. Reject absolute paths, parent traversal, and any resolved path (including symlink targets) outside the root.
-- Do not follow symlinks during recursive listing/search. Re-check resolved paths immediately before I/O.
-- Apply bounded file sizes, result counts, traversal depth, and execution time. Return clear truncation/limit notices.
-- Read only supported text encodings; do not expose raw binary or executable content as text.
-- Create-file uses exclusive creation semantics so an existing file cannot be overwritten between approval and execution.
-- Approval is bound to a specific task, tool name, normalized relative path, and content hash. Expired, replayed, mismatched, or already-consumed approvals are rejected.
-- Store no provider secrets in task records, events, prompts, or logs.
-- The local engine remains loopback-bound. CORS is not treated as authentication; per-launch engine authentication is a separate required hardening item before exposing any new runtime API beyond the local desktop boundary.
-- Model output is untrusted input. Only registered tools and validated arguments can execute.
+- Multi-step agent workflows, reusable task templates, multiple specialized agents, richer reporting, and controlled handoffs.
+- Expansion only after reliability, permissioning, auditability, and recovery are proven in earlier phases.
 
-## Provider/tool-call behavior
+## Computer Use architecture
 
-The existing adapters currently expose text generation only. Add a separate normalized method for tool-capable requests; do not change the current chat contract.
+- **Windows Computer Use Service:** a dedicated local Windows component owns desktop sessions, enumerates windows, captures screen frames, reads UI Automation trees, and dispatches approved input.
+- **Perception layer:** prefer semantic UI Automation elements and accessible names/roles/value patterns; use computer vision for visual-only controls, canvas-based apps, inaccessible controls, or cross-checking. Record which perception method supported each action.
+- **Action planner:** provider-neutral structured action requests; model output is untrusted and cannot call arbitrary operating-system APIs.
+- **Action executor:** strict allow-list of actions such as inspect screen, focus window, click element/coordinate, type text, key press, scroll, and wait. Validate target window, coordinates, timing, and action limits.
+- **Verification:** inspect the resulting UI state after meaningful actions; do not equate a successful click call with successful task completion.
+- **Live monitor:** real desktop preview plus AI pointer and actual action indicators. User interaction must not be misrepresented as AI interaction. Screen capture is local by default; sending screenshots to a cloud model requires clear provider disclosure and user settings.
+- **Isolation and control:** one active controller per desktop session; explicit pause/stop; manual takeover suspends AI input; avoid hidden/background interaction with secure desktop or locked-session surfaces.
 
-- OpenAI-compatible providers may use the standard chat-completions tool-call format.
-- Gemini uses its native function-calling request/response format.
-- Ollama support is conditional on the selected model and server API behavior. Do not infer support from the provider name alone.
-- A capability check must identify unsupported selected models before starting an agent task, with a clear UI explanation.
-- Tool calls must be parsed from structured provider response fields, never scraped from free-form assistant prose.
-- Bound the number of model/tool rounds and total task duration. Stop safely on malformed calls, unsupported calls, provider errors, or repeated no-progress loops.
-- Existing normal chat continues to use the current plain-text adapter methods.
+## Task, scheduling, and business context
 
-## Persistence and API outline
+- Task records include request, business-profile reference, provider/model, schedule/run identifiers, status, timestamps, progress, result summary, and failure details.
+- Append-only events record plans, perception summaries, actions, verification, approvals, retries, and outcomes without storing secrets or unnecessary full screen contents.
+- Recurring schedules create distinct run records. Each run is idempotency-keyed to prevent duplicate execution.
+- On restart, running tasks become interrupted unless a safe recovery checkpoint is available. Never replay an action blindly or replay an unconsumed approval.
+- Daily reports are generated from persisted task events and can be filtered by date and status.
+- The user can edit, pause, resume, or delete a schedule; deletion of a schedule does not erase historical run records.
 
-Persist tasks and append-only task events in SQLite. Store approval state and enough normalized arguments to audit actions, while avoiding full file contents in event logs. Task records include provider/model, status, timestamps, selected workspace, and final summary. Event records include event type, concise message, and structured non-secret metadata.
+## Approval and permission model
 
-Proposed endpoints:
-- `GET/PUT /api/workspace` — read/set the user-selected workspace root.
-- `GET /api/workspace/files` — list relative entries.
-- `POST /api/agent/tasks` — create and start a task.
-- `GET /api/agent/tasks` and `GET /api/agent/tasks/{task_id}` — list and inspect tasks.
-- `GET /api/agent/tasks/{task_id}/events` — retrieve task timeline.
-- `POST /api/agent/tasks/{task_id}/approvals/{approval_id}` — approve or reject a pending create-file operation.
-- `POST /api/agent/tasks/{task_id}/cancel` — request cancellation.
+- **Payments and purchases:** always pause and request explicit approval immediately before committing a payment, purchase, transfer, subscription, or other financial charge. Show merchant/recipient, amount, currency, purpose, and relevant details. No blanket instruction can silently authorize an unknown or changed amount/recipient.
+- **Business communications:** may be sent automatically only within a user-authorized workflow, approved account, audience, content rules, and rate limits. Unclear, unusual, sensitive, or out-of-scope messages pause for review.
+- **Publishing and customer actions:** may be automatic when the user has explicitly enabled the channel and workflow with defined content, account, and audience boundaries. First-time setup and material changes require confirmation.
+- **Destructive or consequential actions:** deletion, irreversible changes, account/security changes, legal commitments, and actions outside configured permissions require explicit confirmation.
+- **User controls:** global permissions plus per-workflow permissions; visible explanation of why an action is paused; approvals are bound to the exact action and expire if its details change.
+- Nexus must never bypass authentication, MFA, CAPTCHAs, operating-system security, payment security, or platform policy controls.
 
-Endpoint names and response schemas should be finalized in the implementation plan after checking the existing API conventions. Task execution must not block the HTTP request while waiting for the full model/tool loop.
+## Security and privacy
 
-## Failure behavior
+- Local engine binds to loopback and uses per-launch authentication; CORS alone is not authentication.
+- Windows service communicates with the engine over a narrowly scoped authenticated local interface.
+- Workspace operations enforce canonical path containment, reject traversal and unsafe symlink traversal, apply size/time limits, and never overwrite on create.
+- Desktop control is limited to the interactive user session and permitted windows; no stealth, credential extraction, security bypass, or unattended secure-desktop interaction.
+- Secrets remain in OS-protected credential storage. Redact credentials, tokens, payment data, and private customer data from logs.
+- Store screen captures only when needed for the task/audit setting; provide retention controls and avoid unnecessary capture of unrelated windows.
+- External service access uses supported APIs/connectors where available and user-granted scopes. Do not scrape or automate a service in ways that violate its terms or access controls.
 
-- Provider unavailable or unsupported model: task becomes failed with a safe, actionable explanation; no tool executes.
-- Invalid tool name/arguments: reject the call, record the rejection, and allow only a bounded correction round.
-- Workspace missing or changed: pause/fail without falling back to another directory.
-- Path escape, symlink escape, or size/time limit: reject safely and record the reason.
-- User rejects approval: mark the action rejected and let the model produce a final response without executing it.
-- App shutdown: persist current task state as interrupted; do not automatically replay pending write approvals on restart.
-- SQLite failure: do not report a task/action as completed if its required audit event cannot be persisted.
+## Provider integration
 
-## Test strategy
+- Keep ordinary text chat unchanged.
+- Add a provider-neutral structured tool/action-call interface.
+- OpenAI-compatible providers use structured tool calls; Gemini uses native function calling; Ollama support is capability-tested per selected model and server version.
+- Capability checks occur before agent tasks. Unsupported models receive a clear explanation.
+- Provider output is parsed only from structured response fields; never execute instructions extracted from free-form prose.
+- Bound model/action rounds, task duration, token use, retries, and external calls.
 
-- Unit tests for workspace root containment, traversal, symlink escapes, binary/encoding handling, file-size limits, search limits, and exclusive create behavior.
-- Registry tests proving unknown tools and invalid arguments cannot reach handlers.
-- Provider adapter tests for structured tool-call parsing, unsupported capability, malformed responses, and preservation of existing plain-text chat behavior.
-- Runtime tests for bounded loops, provider errors, approvals, rejection, cancellation, interruption, and event persistence.
-- API tests for task lifecycle and authorization/approval binding.
-- Frontend tests for task status transitions, approval confirmation, and error states.
-- Run backend unittest suite, frontend lint/typecheck/build, and Windows desktop packaging workflow. The currently observed PR #2 workflow fails during backend persistence tests; diagnose and resolve that pre-existing failure before treating a new installer build as validated.
+## API and UI direction
 
-## Out of scope for this milestone
+Backend modules should be separated by responsibility: agent runtime, task/schedule services, business profile, tool/action registry, workspace security, Windows computer-use bridge, provider adapters, and SQLite persistence.
 
-Arbitrary shell commands, file deletion, editing existing files, browser/computer automation, messaging, publishing, scheduled agents, cloud sync, multi-user collaboration, and remote engine access.
+The UI adds:
+- AI Employee home with task composer and business context.
+- Task list, schedules, run history, and date filters.
+- Business profile editor.
+- Compact background activity monitor and expandable live desktop view.
+- AI pointer and visible action feed.
+- Approval inbox for payments and other configured sensitive actions.
+- Daily report view.
 
-## Product decisions held for implementation
+Existing AI Command, AI Settings, Model Studio, and chat history remain available and must not regress.
 
-1. Workspace selection UX: use a native Tauri folder picker if the current Tauri command bridge supports it; otherwise implement a narrowly scoped backend folder-selection bridge rather than accepting arbitrary paths typed into the UI.
-2. Create-file approval UX: approval displays the exact relative path and full proposed content before the user confirms. No overwrite option is offered.
-3. Task execution: use a persisted task record with background execution and explicit cancellation; interrupted tasks on restart remain interrupted and are not replayed.
+## Failure handling and reliability
+
+- Provider/network unavailable: pause or fail safely with a clear reason; do not claim completion.
+- Desktop target changes or disappears: re-inspect before continuing; do not blindly reuse stale coordinates.
+- UI Automation unavailable: fall back to vision only where safe and sufficiently confident; otherwise ask for help.
+- User moves mouse/types during AI control: detect takeover and suspend AI input.
+- App closes or Windows sleeps: persist state; report interrupted/missed work and apply the configured catch-up policy on restart.
+- Duplicate schedule triggers: idempotency prevents duplicate run execution.
+- Approval details change: invalidate the approval and request a new one.
+- Audit persistence failure: do not claim an action/task completed when its required record cannot be saved.
+
+## Testing and release gates
+
+- Preserve and test existing Gemini, OpenRouter, Ollama, Model Studio, and conversation persistence behavior.
+- Unit and integration tests for workspace security, task lifecycle, schedules, idempotency, approval binding, permissions, provider tool calls, and event persistence.
+- Windows-specific tests for UI Automation discovery, window targeting, screen capture, pointer/input dispatch, takeover, stop behavior, and verification.
+- UI tests for background monitor, live view, date filtering, daily reports, and approvals.
+- End-to-end tests in a disposable Windows test environment with mock accounts and non-destructive sample tasks.
+- Run backend tests, frontend lint/typecheck/build, and Windows installer workflow. The previously observed PR #2 Windows workflow failed during backend persistence tests; diagnose and fix that baseline failure before calling the installer validated.
+- No release claim until the actual Windows workflow succeeds and the packaged app is tested.
+
+## First implementation milestone
+
+Start with Phase 1 only: preserve current provider/chat features, diagnose the known Windows persistence-test failure, deliver the persistent local task runtime and safe workspace tools, and build the Windows Computer Use Service plus live monitor in a constrained test environment. Keep browser publishing, WhatsApp/customer messaging, payments, digital-product fulfillment, and recurring business schedules as later independently tested phases. The architecture must leave clean extension points for them without presenting unavailable features as working.
