@@ -96,7 +96,7 @@
   - Assert create-file never overwrites an existing file, including a race where the file appears after approval.
 
 - [ ] **Step 2: Verify**
-  - Run: `cd backend && python -m unittest tests.test_workspace -v`
+  - Run: `cd backend && python -m unittest discover -s tests -p test_workspace.py -v`
   - Expected: new tests fail because the workspace service is not implemented.
 
 - [ ] **Step 3: Implement workspace service and registry**
@@ -155,7 +155,7 @@
   - Verify no plain-text chat request contains tool schemas and no normal chat behavior changes.
 
 - [ ] **Step 2: Verify**
-  - Run: `cd backend && python -m unittest tests.test_provider_tool_calls -v`
+  - Run: `cd backend && python -m unittest discover -s tests -p test_provider_tool_calls.py -v`
   - Expected: tests fail because the structured tool-call interface is absent.
 
 - [ ] **Step 3: Implement normalized provider methods**
@@ -166,7 +166,7 @@
   - Capability-check selected model/provider before starting a task.
 
 - [ ] **Step 4: Verify focused and regression tests**
-  - Run: `cd backend && python -m unittest tests.test_provider_tool_calls tests.test_providers -v`
+  - Run: `cd backend && python -m unittest discover -s tests -v`
   - Expected: structured-call tests pass and existing text generation/provider tests remain green.
 
 - [ ] **Step 5: Commit**
@@ -190,7 +190,8 @@
 - Modify: `.github/workflows/windows-build.yml`
 
 **Interfaces:**
-- `ComputerUseSession.start()`, `inspect()`, `execute(action)`, `pause()`, `resume()`, `stop()`, `take_over()`, and `get_state()`.
+- Proposed Windows dependencies: `pywinauto` (UIA backend), `pywin32` (Windows COM/input support where required), `mss` (screen capture), and a narrowly scoped input adapter. Dependency selection must be confirmed by a Windows proof-of-concept before broad integration.
+- `ComputerUseSession.start(), `inspect()`, `execute(action)`, `pause()`, `resume()`, `stop()`, `take_over()`, and `get_state()`.
 - `inspect()` returns a structured active-window description, bounded UI Automation element tree, screenshot metadata/frame, and perception provenance.
 - `execute(action)` accepts only a typed allow-list: inspect, focus permitted window, click accessible element, click validated screen coordinate, type text, key press from an allow-list, scroll, and bounded wait.
 - Runtime invokes the service through an authenticated loopback-only interface; it does not call raw Win32 or UI Automation APIs directly.
@@ -203,7 +204,7 @@
   - Assert each action produces a correlated event and must be verified before it is marked successful.
 
 - [ ] **Step 2: Verify**
-  - Run: `cd backend && python -m unittest tests.test_computer_use_contract -v`
+  - Run: `cd backend && python -m unittest discover -s tests -p test_computer_use_contract.py -v`
   - Expected: tests fail because the computer-use session is not implemented.
 
 - [ ] **Step 3: Implement Windows perception**
@@ -236,26 +237,35 @@
 - Create: `frontend/src/components/AgentTaskCenter.tsx`
 - Create: `frontend/src/components/ComputerUseMonitor.tsx`
 - Create: `frontend/src/components/TaskActivityFeed.tsx`
+- Create: `frontend/src/components/__tests__/AgentTaskCenter.test.tsx`
+- Create: `frontend/src/components/__tests__/ComputerUseMonitor.test.tsx`
+- Modify: `frontend/package.json`
+- Modify: `src-tauri/Cargo.toml`
+- Modify: `src-tauri/src/main.rs`
+- Modify: `src-tauri/capabilities/default.json`
 - Modify: `frontend/src/services/api.ts`
 - Modify: `frontend/src/App.tsx`
 - Modify: `frontend/src/styles.css`
 
 **Interfaces:**
 - Typed API methods for workspace selection, task create/list/detail/events/cancel, approval decisions, and computer-use session state/control.
-- Task monitor consumes persisted task/event state plus live session updates; it must recover from reconnect by fetching current state.
+- Use the Tauri dialog plugin's native directory picker; do not ask users to type arbitrary workspace paths. Add `tauri-plugin-dialog` to `src-tauri/Cargo.toml`, register it in `src-tauri/src/main.rs`, and grant only the folder-open permission in `src-tauri/capabilities/default.json`.
+- Task monitor consumes persisted task/event state plus live session updates; it must recover from reconnect by fetching current state. Use an authenticated local WebSocket for task events and bounded screen-frame updates; fetch current state after reconnect.
 - UI controls: start task, pause, stop, take over, resume, inspect live screen, and approve/reject an exact pending action.
 
 - [ ] **Step 1: Add UI behavior tests**
+  - Add Vitest, jsdom, and React Testing Library scripts/dependencies to the frontend package.
   - Test task state rendering, event ordering, reconnect refresh, empty/error states, and date-ready event model.
   - Test monitor actions call the corresponding API and never optimistically claim a pause/stop/approval succeeded before the server response.
   - Test approval card displays exact action details and invalidates if the server reports changed details.
 
 - [ ] **Step 2: Verify**
-  - Run: `npm run build --prefix frontend`
-  - Expected before implementation: TypeScript fails for absent components/API methods once the new tests and imports are introduced.
+  - Run: `npm run test --prefix frontend`
+  - Expected before implementation: the new task/monitor tests fail because the components and API state transitions are not implemented.
 
 - [ ] **Step 3: Implement task center and monitor**
   - Add an AI Employee navigation view without removing existing AI Command, AI Settings, Model Studio, Workflows, Approvals, or Workspace entries.
+  - Use the native Tauri folder picker to set the workspace. Add a Tauri command that exposes the per-launch engine token to the trusted frontend only; attach it to authenticated local task/computer-use API and WebSocket requests.
   - Add a compact background activity panel that remains accessible across Nexus views.
   - Show real screen frames with a clearly distinguished AI pointer overlay positioned from actual controller coordinates; show action state separately from user pointer activity.
   - Show task status, active window, action feed, provider/model, elapsed time, errors, and pending approval.
@@ -263,11 +273,14 @@
   - Provide explicit pause, stop, manual takeover, and resume controls.
 
 - [ ] **Step 4: Verify frontend**
+  - Run: `npm run test --prefix frontend`
+  - Expected: all task center and monitor tests pass.
   - Run: `npm run build --prefix frontend`
   - Expected: TypeScript and Vite production build complete successfully.
 
 - [ ] **Step 5: Verify complete app**
   - Run: `cd backend && python -m unittest discover -s tests -v`
+  - Run: `npm run test --prefix frontend`
   - Run: `npm run build --prefix frontend`
   - Run: `npm run desktop:build` on Windows.
   - Expected: all backend tests pass, frontend bundle builds, and Tauri produces the NSIS installer with the Python sidecar.
@@ -288,6 +301,6 @@ These are intentionally separate plans because each introduces its own external 
 
 ## Unresolved externally observable decisions
 
-1. **Desktop session availability:** Should Nexus keep the AI worker running when the main window is minimized, and should it optionally start with Windows? The implementation must not install persistence/startup behavior without an explicit user setting.
+1. **Desktop session availability:** Should Nexus keep the AI worker running when the main window is minimized, and should it optionally start with Windows? Recommended: keep the engine running while Nexus is open/minimized; Windows startup remains an opt-in setting in a later milestone.
 2. **Manual takeover recovery:** After user input takes control, should the current task remain paused until the user explicitly resumes it, or should Nexus re-inspect the screen and offer a safe continuation? Recommended: pause and require explicit resume.
 3. **Cloud visual analysis:** Should screenshot/frame submission to Gemini/OpenRouter be disabled by default with an explicit per-provider opt-in? Recommended: disabled by default; local UI Automation and local vision remain available where implemented.
