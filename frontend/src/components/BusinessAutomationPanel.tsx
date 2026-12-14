@@ -58,7 +58,7 @@ export default function BusinessAutomationPanel(){
   <section className="panel daily-report-panel">
    <div className="card-title"><CalendarClock size={16}/> DAILY ACTIVITY REPORT <small>Africa/Lagos</small></div>
    <div className="daily-report-toolbar"><label>REPORT DATE<input type="date" value={reportDate} onChange={e=>setReportDate(e.target.value)}/></label><button onClick={refresh}><RefreshCw size={12}/> Refresh report</button></div>
-   {report&&<><div className="daily-report-stats"><span><b>{report.total}</b><small>Total tasks</small></span><span><b>{report.counts.completed||0}</b><small>Completed</small></span><span><b>{report.counts.failed||0}</b><small>Failed</small></span><span><b>{report.counts.waiting_approval||0}</b><small>Needs approval</small></span></div>
+   {report&&<><div className="daily-report-stats"><span><b>{report.total}</b><small>Total tasks</small></span><span><b>{report.counts.completed||0}</b><small>Completed</small></span><span><b>{report.counts.failed||0}</b><small>Failed</small></span><span><b>{report.counts.paused||0}</b><small>Paused</small></span><span><b>{report.counts.waiting_approval||0}</b><small>Needs approval</small></span></div>
    {report.tasks.length===0?<p className="business-panel-help">No AI employee tasks were recorded on this date.</p>:<div className="daily-report-list">{report.tasks.map(task=><div key={task.id}><b>{task.prompt}</b><span>{task.status.replaceAll('_',' ')}</span></div>)}</div>}</>}
   </section>
   {(notice||error)&&<div className={error?'chat-error':'agent-notice'}>{error?<AlertCircle size={14}/>:<CheckCircle2 size={14}/>}{error||notice}</div>}
