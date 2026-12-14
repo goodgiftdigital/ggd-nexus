@@ -7,7 +7,7 @@ from typing import Callable
 from app.agents.executor import AgentExecutor
 from app.chat import _ADAPTERS, _secret
 from app.provider_config import get_config
-from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task
+from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task, claim_due_agent_schedules
 from app.tools.registry import ToolRegistry
 from app.tools.workspace import register_workspace_tools
 from app.tools.computer_use import register_computer_use_tools
@@ -20,6 +20,17 @@ class AgentTaskRuntime:
         self.workspace_factory = workspace_factory
         self.computer_session = computer_session
         self._workers: dict[str, asyncio.Task] = {}
+        self._scheduler: asyncio.Task | None = None
+
+    def start_scheduler(self) -> None:
+        if self._scheduler is None or self._scheduler.done():
+            self._scheduler = asyncio.create_task(self._schedule_loop())
+
+    async def _schedule_loop(self) -> None:
+        while True:
+            for task in claim_due_agent_schedules():
+                self.start(task["id"])
+            await asyncio.sleep(10)
 
     def start(self, task_id: str) -> None:
         existing = self._workers.get(task_id)
@@ -112,6 +123,9 @@ class AgentTaskRuntime:
                 self._workers.pop(task_id, None)
 
     async def shutdown(self) -> None:
+        if self._scheduler and not self._scheduler.done():
+            self._scheduler.cancel()
+            await asyncio.gather(self._scheduler, return_exceptions=True)
         workers = list(self._workers.values())
         for worker in workers:
             worker.cancel()
