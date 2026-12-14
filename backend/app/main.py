@@ -259,6 +259,29 @@ def agent_task_events(task_id: str):
     return {"events": list_task_events(task_id)}
 
 
+
+@app.post("/api/agent/tasks/{task_id}/pause")
+async def pause_agent_task(task_id: str):
+    try:
+        await agent_runtime.pause(task_id)
+        return {"ok": True, "status": "paused"}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Task not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/agent/tasks/{task_id}/resume")
+async def resume_agent_task(task_id: str):
+    try:
+        await agent_runtime.resume_task(task_id)
+        return {"ok": True, "status": "running"}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Task not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @app.post("/api/agent/tasks/{task_id}/cancel")
 async def cancel_agent_task(task_id: str):
     try:
