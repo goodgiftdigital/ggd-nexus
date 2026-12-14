@@ -7,7 +7,7 @@ const mocks=vi.hoisted(()=>({
  getAgentTask:vi.fn(),getAgentTaskEvents:vi.fn(),getAgentTasks:vi.fn(),
  pauseAgentTask:vi.fn(),resumeAgentTask:vi.fn(),
 }))
-vi.mock('../../../services/api',()=>mocks)
+vi.mock('../../services/api',()=>mocks)
 vi.mock('../ComputerUseMonitor',()=>({default:()=>null}))
 vi.mock('../BusinessAutomationPanel',()=>({default:()=>null}))
 
