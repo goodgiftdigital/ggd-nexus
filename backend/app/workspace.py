@@ -62,10 +62,11 @@ class WorkspaceService:
         if path.stat().st_size > self.max_file_bytes:
             raise ValueError("This file is larger than the 1 MB workspace reading limit.")
         try:
-            content = path.read_text(encoding="utf-8")
+            raw = path.read_bytes()
+            content = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError("Only UTF-8 text files can be read by Nexus.") from exc
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
         return {"path": path.relative_to(self.root).as_posix(), "content": content, "sha256": digest}
 
     def search_files(self, query: str, relative_dir: str = ".") -> dict[str, Any]:
