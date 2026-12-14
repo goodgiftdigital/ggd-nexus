@@ -2,7 +2,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Activity,AlertCircle,CheckCircle2,Clock3,LoaderCircle,PauseCircle,Play,RefreshCw,ShieldCheck,Square,Terminal,Workflow} from 'lucide-react'
 import ComputerUseMonitor from './ComputerUseMonitor'
 import BusinessAutomationPanel from './BusinessAutomationPanel'
-import {cancelAgentTask,createAgentTask,decideAgentApproval,getAgentTask,getAgentTaskEvents,getAgentTasks,type AgentApproval,type AgentTask,type AgentTaskEvent} from '../services/api'
+import {cancelAgentTask,createAgentTask,decideAgentApproval,getAgentTask,getAgentTaskEvents,getAgentTasks,pauseAgentTask,resumeAgentTask,type AgentApproval,type AgentTask,type AgentTaskEvent} from '../services/api'
 
 const statusLabel:Record<string,string>={queued:'Queued',running:'Working',waiting_approval:'Needs approval',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Interrupted'}
 const formatDate=(value:string)=>{try{return new Date(value.replace(' ','T')+'Z').toLocaleString()}catch{return value}}
@@ -38,6 +38,8 @@ export default function AgentTaskCenter(){
   finally{setBusy(false)}
  }
  const cancel=async()=>{if(!selected)return;try{await cancelAgentTask(selected);setMessage('Cancellation requested.');await refresh()}catch(e){setError(e instanceof Error?e.message:'Could not cancel task.')}}
+ const pause=async()=>{if(!selected)return;try{await pauseAgentTask(selected);setMessage('Task paused safely between AI actions.');await refresh()}catch(e){setError(e instanceof Error?e.message:'Could not pause task.')}}
+ const resume=async()=>{if(!selected)return;try{await resumeAgentTask(selected);setMessage('Task resumed.');await refresh()}catch(e){setError(e instanceof Error?e.message:'Could not resume task.')}}
  const decide=async(approval:AgentApproval,approved:boolean)=>{
   if(!selected)return
   try{await decideAgentApproval(selected,approval.id,approved);setMessage(approved?'Approval accepted. Nexus is resuming the task.':'Action rejected. The task has been stopped.');await refresh()}
@@ -46,7 +48,9 @@ export default function AgentTaskCenter(){
  const filtered=useMemo(()=>tasks.filter(task=>{const date=task.created_at?.slice(0,10)||'';return(!fromDate||date>=fromDate)&&(!toDate||date<=toDate)}),[tasks,fromDate,toDate])
  const summary={completed:filtered.filter(task=>task.status==='completed').length,active:filtered.filter(task=>['queued','running'].includes(task.status)).length,approval:filtered.filter(task=>task.status==='waiting_approval').length,failed:filtered.filter(task=>task.status==='failed').length}
  const active=tasks.find(task=>task.id===selected)
- const canCancel=!!active&&['queued','running','waiting_approval'].includes(active.status)
+ const canCancel=!!active&&['queued','running','waiting_approval','paused'].includes(active.status)
+ const canPause=!!active&&active.status==='running'
+ const canResume=!!active&&active.status==='paused'
  return <section className="agent-center">
   <div className="agent-intro"><div><small className="eyebrow orange">AUTONOMOUS WORKSPACE</small><h2>AI Employee</h2><p>Give Nexus a task. Track its work, review requested actions, and see the recorded outcome.</p></div><button className="agent-refresh" onClick={refresh}><RefreshCw size={14}/> Refresh</button></div>
   <div className="agent-command panel">
@@ -69,7 +73,7 @@ export default function AgentTaskCenter(){
      {approvals.map(approval=><div className="approval-request" key={approval.id}><div className="approval-title"><ShieldCheck size={17}/> Action requires your approval</div><b>{approval.tool_name}</b><pre>{JSON.stringify(JSON.parse(approval.arguments_json),null,2)}</pre><small>Expires: {formatDate(approval.expires_at)}</small><div className="approval-actions"><button onClick={()=>decide(approval,true)}>Approve exact action</button><button onClick={()=>decide(approval,false)}>Reject</button></div></div>)}
      {active.result&&<div className="agent-result"><b><CheckCircle2 size={14}/> Result</b><p>{active.result}</p></div>}
      {active.error&&<div className="agent-error"><b><AlertCircle size={14}/> Error</b><p>{active.error}</p></div>}
-     {canCancel&&<button className="agent-cancel" onClick={cancel}><Square size={13}/> Stop task</button>}
+     <div className="agent-task-controls">{canPause&&<button className="agent-pause" onClick={pause}><PauseCircle size={13}/> Pause task</button>}{canResume&&<button className="agent-resume" onClick={resume}><Play size={13}/> Resume task</button>}{canCancel&&<button className="agent-cancel" onClick={cancel}><Square size={13}/> Stop task</button>}</div>
      <div className="agent-event-list"><b>Activity log</b>{events.length===0?<small>No activity recorded yet.</small>:events.map(event=><div className="agent-event" key={event.id}><i/><div><span>{event.event_type.replaceAll('.',' ')}</span><p>{event.message}</p><small>{formatDate(event.created_at)}</small></div></div>)}</div>
     </>}
    </section>
