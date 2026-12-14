@@ -12,6 +12,7 @@ from .provider_config import get_all_configs, get_config, save_config, remove_co
 from .storage import (init_db, save_user_message, save_assistant_message, list_conversations, get_conversation, create_agent_task, get_agent_task, list_agent_tasks, update_agent_task, append_task_event, list_task_events, recover_interrupted_agent_tasks, list_pending_task_approvals, create_task_approval, decide_task_approval, consume_task_approval)
 from .workspace import WorkspaceService
 from .agents.runtime import AgentTaskRuntime
+from .computer_use import ComputerUseError, ComputerUseSession
 
 app = FastAPI(title="GGD Nexus Engine", version="0.5.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Nexus-Token"])
@@ -63,6 +64,7 @@ class WorkspaceFileRequest(BaseModel):
 
 
 agent_runtime = AgentTaskRuntime(get_workspace_service)
+computer_use_session = ComputerUseSession()
 
 
 @app.on_event("startup")
@@ -190,6 +192,68 @@ async def decide_agent_task_approval(task_id: str, approval_id: str, request: Ap
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+
+
+
+
+class ComputerActionRequest(BaseModel):
+    action: dict
+
+
+@app.get("/api/computer/session")
+def computer_session_state():
+    return computer_use_session.get_state()
+
+
+@app.post("/api/computer/session/start")
+def computer_session_start():
+    try:
+        return computer_use_session.start()
+    except ComputerUseError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/computer/session/inspect")
+def computer_session_inspect():
+    try:
+        return computer_use_session.inspect()
+    except ComputerUseError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Windows desktop inspection is unavailable in this session.") from exc
+
+
+@app.post("/api/computer/session/action")
+def computer_session_action(request: ComputerActionRequest):
+    try:
+        return computer_use_session.execute(request.action)
+    except ComputerUseError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The desktop action could not be completed.") from exc
+
+
+@app.post("/api/computer/session/pause")
+def computer_session_pause():
+    return computer_use_session.pause()
+
+
+@app.post("/api/computer/session/resume")
+def computer_session_resume():
+    try:
+        return computer_use_session.resume()
+    except ComputerUseError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/computer/session/stop")
+def computer_session_stop():
+    return computer_use_session.stop()
+
+
+@app.post("/api/computer/session/takeover")
+def computer_session_takeover():
+    return computer_use_session.take_over()
 
 
 @app.get("/api/system/ollama-status")
