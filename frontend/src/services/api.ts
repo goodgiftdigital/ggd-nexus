@@ -67,3 +67,14 @@ export const getAgentTask=(id:string)=>request<{task:AgentTask,approvals:AgentAp
 export const getAgentTaskEvents=(id:string)=>request<{events:AgentTaskEvent[]}>('/api/agent/tasks/'+encodeURIComponent(id)+'/events')
 export const cancelAgentTask=(id:string)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(id)+'/cancel',{method:'POST'})
 export const decideAgentApproval=(taskId:string,approvalId:string,approved:boolean)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(taskId)+'/approvals/'+encodeURIComponent(approvalId),{method:'POST',body:JSON.stringify({approved})})
+
+
+export type ComputerSessionState={status:'stopped'|'running'|'paused'|'takeover',reason:string,pointer:{x:number,y:number},last_action:Record<string,unknown>|null}
+export type ComputerInspection={active_window:{title:string,bounds:{left:number,top:number,right:number,bottom:number}},elements:{name:string,control_type:string,enabled:boolean,bounds:Record<string,number>}[],screen:{width:number,height:number,image_base64:string},pointer:{x:number,y:number},perception:string}
+export const getComputerSessionState=()=>request<ComputerSessionState>('/api/computer/session')
+export const startComputerSession=()=>request<ComputerSessionState>('/api/computer/session/start',{method:'POST'})
+export const inspectComputerSession=()=>request<ComputerInspection>('/api/computer/session/inspect',{method:'POST'})
+export const pauseComputerSession=()=>request<ComputerSessionState>('/api/computer/session/pause',{method:'POST'})
+export const resumeComputerSession=()=>request<ComputerSessionState>('/api/computer/session/resume',{method:'POST'})
+export const stopComputerSession=()=>request<ComputerSessionState>('/api/computer/session/stop',{method:'POST'})
+export const takeOverComputerSession=()=>request<ComputerSessionState>('/api/computer/session/takeover',{method:'POST'})
