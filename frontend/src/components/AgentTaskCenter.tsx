@@ -44,6 +44,7 @@ export default function AgentTaskCenter(){
   catch(e){setError(e instanceof Error?e.message:'Could not process approval.')}
  }
  const filtered=useMemo(()=>tasks.filter(task=>{const date=task.created_at?.slice(0,10)||'';return(!fromDate||date>=fromDate)&&(!toDate||date<=toDate)}),[tasks,fromDate,toDate])
+ const summary={completed:filtered.filter(task=>task.status==='completed').length,active:filtered.filter(task=>['queued','running'].includes(task.status)).length,approval:filtered.filter(task=>task.status==='waiting_approval').length,failed:filtered.filter(task=>task.status==='failed').length}
  const active=tasks.find(task=>task.id===selected)
  const canCancel=!!active&&['queued','running','waiting_approval'].includes(active.status)
  return <section className="agent-center">
@@ -58,6 +59,7 @@ export default function AgentTaskCenter(){
   <div className="agent-grid">
    <section className="panel agent-task-list">
     <div className="agent-section-head"><div className="card-title"><Activity size={16}/> TASK HISTORY <small>{filtered.length} records</small></div><div className="agent-date-filter"><input aria-label="From date" type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/><input aria-label="To date" type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></div></div>
+    <div className="agent-summary"><span><b>{summary.completed}</b><small>Completed</small></span><span><b>{summary.active}</b><small>Active</small></span><span><b>{summary.approval}</b><small>Needs approval</small></span><span><b>{summary.failed}</b><small>Failed</small></span></div>
     {filtered.length===0?<div className="empty"><Workflow size={24}/><b>No tasks yet</b><p>Submit your first instruction above. Task history will appear here.</p></div>:<div className="agent-task-items">{filtered.map(task=><button key={task.id} onClick={()=>choose(task.id)} className={'agent-task-item '+(selected===task.id?'selected':'')}><span className={'task-state state-'+task.status}>{task.status==='running'?<LoaderCircle size={14}/>:task.status==='completed'?<CheckCircle2 size={14}/>:task.status==='waiting_approval'?<ShieldCheck size={14}/>:<Clock3 size={14}/>}</span><span className="task-item-copy"><b>{task.prompt}</b><small>{formatDate(task.created_at)} · {(task.provider||'auto').toUpperCase()}</small></span><span className={'task-status status-'+task.status}>{statusLabel[task.status]||task.status}</span></button>)}</div>}
    </section>
    <section className="panel agent-detail">
