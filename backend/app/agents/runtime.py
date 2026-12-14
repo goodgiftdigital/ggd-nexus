@@ -23,6 +23,7 @@ class AgentTaskRuntime:
         self.workspace_factory = workspace_factory
         self.computer_session = computer_session
         self._workers: dict[str, asyncio.Task] = {}
+        self._pause_events: dict[str, asyncio.Event] = {}
         self._scheduler: asyncio.Task | None = None
 
     def start_scheduler(self) -> None:
@@ -42,6 +43,9 @@ class AgentTaskRuntime:
         existing = self._workers.get(task_id)
         if existing and not existing.done():
             return
+        pause_event = asyncio.Event()
+        pause_event.set()
+        self._pause_events[task_id] = pause_event
         self._workers[task_id] = asyncio.create_task(self._run(task_id))
 
     async def resume(self, task_id: str, approval: dict) -> None:
@@ -51,14 +55,39 @@ class AgentTaskRuntime:
         if task["status"] != "waiting_approval":
             raise ValueError("This task is no longer waiting for approval.")
         action = {"tool_name": approval["tool_name"], "arguments": json.loads(approval["arguments_json"])}
+        pause_event = self._pause_events.setdefault(task_id, asyncio.Event())
+        pause_event.set()
         update_agent_task(task_id, status="queued", error="")
         append_task_event(task_id, "task.resumed", "Approved action is being resumed.")
         self._workers[task_id] = asyncio.create_task(self._run(task_id, action))
+
+    async def pause(self, task_id: str) -> None:
+        task = get_agent_task(task_id)
+        if not task:
+            raise KeyError("Task not found.")
+        if task["status"] != "running" or task_id not in self._pause_events:
+            raise ValueError("Only a running task can be paused.")
+        self._pause_events[task_id].clear()
+        update_agent_task(task_id, status="paused")
+        append_task_event(task_id, "task.paused", "Task paused by the user.")
+
+    async def resume_task(self, task_id: str) -> None:
+        task = get_agent_task(task_id)
+        if not task:
+            raise KeyError("Task not found.")
+        if task["status"] != "paused" or task_id not in self._pause_events:
+            raise ValueError("This task is not paused.")
+        self._pause_events[task_id].set()
+        update_agent_task(task_id, status="running")
+        append_task_event(task_id, "task.resumed", "Task resumed by the user.")
 
     async def cancel(self, task_id: str) -> None:
         task = get_agent_task(task_id)
         if not task:
             raise KeyError("Task not found.")
+        pause_event = self._pause_events.get(task_id)
+        if pause_event:
+            pause_event.set()
         worker = self._workers.get(task_id)
         if worker and not worker.done():
             worker.cancel()
@@ -105,6 +134,7 @@ class AgentTaskRuntime:
                 [{"role": "user", "content": task_message}],
                 secret, approved_action=approved_action,
                 event_callback=lambda event_type, tool_name: append_task_event(task_id, event_type, f'{tool_name}'),
+                pause_event=self._pause_events.setdefault(task_id, asyncio.Event()),
             )
             if result["status"] == "waiting_approval":
                 approval = result["approval"]
@@ -131,6 +161,7 @@ class AgentTaskRuntime:
         finally:
             if self._workers.get(task_id) is asyncio.current_task():
                 self._workers.pop(task_id, None)
+                self._pause_events.pop(task_id, None)
 
     async def shutdown(self) -> None:
         if self._scheduler and not self._scheduler.done():
