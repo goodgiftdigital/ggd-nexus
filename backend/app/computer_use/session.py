@@ -52,6 +52,12 @@ class ComputerUseSession:
             self._dispatching = False
             def manual_input(*_args):
                 if not getattr(self, "_dispatching", False):
+                    try:
+                        active_title = (self._active_window().window_text() or "").casefold()
+                        if "ggd nexus" in active_title:
+                            return
+                    except Exception:
+                        pass
                     with self._lock:
                         if self._state == "running":
                             self._state = "takeover"
