@@ -8,8 +8,9 @@ from .router.llm_router import ollama_status
 from .chat import generate_reply, ProviderError, test_gemini_key, list_provider_models, test_provider
 from .secrets import get_gemini_key, set_gemini_key, delete_gemini_key, get_provider_secret, set_provider_secret, delete_provider_secret
 from .provider_config import get_all_configs, get_config, save_config, remove_config
-from .storage import init_db, save_user_message, save_assistant_message, list_conversations, get_conversation
+from .storage import (init_db, save_user_message, save_assistant_message, list_conversations, get_conversation, create_agent_task, get_agent_task, list_agent_tasks, update_agent_task, append_task_event, list_task_events, recover_interrupted_agent_tasks, list_pending_task_approvals, create_task_approval, decide_task_approval, consume_task_approval)
 from .workspace import WorkspaceService
+from .agents.runtime import AgentTaskRuntime
 
 app = FastAPI(title="GGD Nexus Engine", version="0.5.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
@@ -48,9 +49,18 @@ class WorkspaceFileRequest(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
+agent_runtime = AgentTaskRuntime(get_workspace_service)
+
+
 @app.on_event("startup")
 def startup():
     init_db()
+    recover_interrupted_agent_tasks()
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    await agent_runtime.shutdown()
 
 
 @app.get("/health")
@@ -96,6 +106,77 @@ def workspace_create_file(request: WorkspaceFileRequest):
         raise HTTPException(status_code=409, detail="That file already exists. Nexus will not overwrite it.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+
+class AgentTaskRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=12000)
+    provider: str = Field(default="auto", min_length=1, max_length=64)
+    model: str | None = Field(default=None, max_length=200)
+
+
+class ApprovalDecisionRequest(BaseModel):
+    approved: bool
+
+
+@app.post("/api/agent/tasks")
+async def create_agent_task_route(request: AgentTaskRequest):
+    try:
+        task = create_agent_task(request.prompt.strip(), request.provider, request.model)
+        append_task_event(task["id"], "task.queued", "Task queued for the AI employee.")
+        agent_runtime.start(task["id"])
+        return {"task": task}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/agent/tasks")
+def agent_tasks(limit: int = 50):
+    return {"tasks": list_agent_tasks(limit)}
+
+
+@app.get("/api/agent/tasks/{task_id}")
+def agent_task_detail(task_id: str):
+    task = get_agent_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return {"task": task, "approvals": list_pending_task_approvals(task_id)}
+
+
+@app.get("/api/agent/tasks/{task_id}/events")
+def agent_task_events(task_id: str):
+    if get_agent_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return {"events": list_task_events(task_id)}
+
+
+@app.post("/api/agent/tasks/{task_id}/cancel")
+async def cancel_agent_task(task_id: str):
+    try:
+        await agent_runtime.cancel(task_id)
+        return {"ok": True, "status": "cancelled"}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Task not found.") from exc
+
+
+@app.post("/api/agent/tasks/{task_id}/approvals/{approval_id}")
+async def decide_agent_task_approval(task_id: str, approval_id: str, request: ApprovalDecisionRequest):
+    if get_agent_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    try:
+        approval = decide_task_approval(task_id, approval_id, request.approved)
+        if request.approved:
+            if not consume_task_approval(task_id, approval_id):
+                raise ValueError("Approval could not be consumed safely.")
+            await agent_runtime.resume(task_id, approval)
+        else:
+            update_agent_task(task_id, status="cancelled", error="The requested action was rejected.")
+            append_task_event(task_id, "task.cancelled", "Task stopped because its requested action was rejected.")
+        return {"ok": True, "status": approval["status"]}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
 
 
 @app.get("/api/system/ollama-status")
