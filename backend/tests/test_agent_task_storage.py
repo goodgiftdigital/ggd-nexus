@@ -39,6 +39,19 @@ class AgentTaskStorageTests(unittest.TestCase):
         self.assertEqual(restored["prompt"], "Organize my notes")
         self.assertEqual([event["event_type"] for event in events], ["task.created", "task.started"])
 
+
+    def test_approval_is_bound_to_task_and_can_only_be_consumed_once(self):
+        task = self.storage.create_agent_task("Create a draft", "gemini", "gemini-2.5-flash")
+        approval = self.storage.create_task_approval(
+            task["id"], "workspace.create_file", '{"path":"draft.txt","content":"hello"}'
+        )
+        decided = self.storage.decide_task_approval(task["id"], approval["id"], True)
+        self.assertEqual(decided["status"], "approved")
+        self.assertTrue(self.storage.consume_task_approval(task["id"], approval["id"]))
+        self.assertFalse(self.storage.consume_task_approval(task["id"], approval["id"]))
+        with self.assertRaises(ValueError):
+            self.storage.decide_task_approval(task["id"], approval["id"], True)
+
     def test_interrupted_tasks_are_marked_and_pending_approvals_are_not_replayed(self):
         task = self.storage.create_agent_task("Continue later", "ollama", "llama3")
         self.storage.update_agent_task(task["id"], status="running")
