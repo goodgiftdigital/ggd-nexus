@@ -1,6 +1,6 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest'
 import {fireEvent,render,screen,waitFor} from '@testing-library/react'
-import ComputerUseMonitor from '../components/ComputerUseMonitor'
+import ComputerUseMonitor from '../ComputerUseMonitor'
 
 const mocks=vi.hoisted(()=>({
  getComputerSessionState:vi.fn(),
@@ -11,7 +11,7 @@ const mocks=vi.hoisted(()=>({
  stopComputerSession:vi.fn(),
  takeOverComputerSession:vi.fn(),
 }))
-vi.mock('../services/api',()=>mocks)
+vi.mock('../../services/api',()=>mocks)
 
 describe('ComputerUseMonitor',()=>{
  beforeEach(()=>{
