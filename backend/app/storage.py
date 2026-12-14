@@ -163,3 +163,47 @@ def save_provider_config(config: dict):
 def delete_provider_config(provider_id: str):
     with engine.begin() as conn:
         conn.execute(text('DELETE FROM provider_configs WHERE id=:id'), {'id': provider_id})
+
+
+def create_task_approval(task_id: str, tool_name: str, arguments_json: str, ttl_minutes: int = 10):
+    approval_id = str(uuid4())
+    with engine.begin() as conn:
+        conn.execute(text("""INSERT INTO task_approvals
+            (id, task_id, tool_name, arguments_json, status, expires_at)
+            VALUES (:id, :task_id, :tool_name, :arguments_json, 'pending',
+                    datetime(CURRENT_TIMESTAMP, :ttl))"""),
+            {"id": approval_id, "task_id": task_id, "tool_name": tool_name,
+             "arguments_json": arguments_json, "ttl": f"+{max(1, min(ttl_minutes, 60))} minutes"})
+        conn.execute(text("""INSERT INTO task_events (task_id, event_type, message)
+            VALUES (:id, 'approval.requested', :message)"""),
+            {"id": task_id, "message": f"Approval required for {tool_name}."})
+        row = conn.execute(text("SELECT * FROM task_approvals WHERE id=:id"),
+                           {"id": approval_id}).mappings().one()
+        return dict(row)
+
+
+def decide_task_approval(task_id: str, approval_id: str, approved: bool):
+    status = "approved" if approved else "rejected"
+    with engine.begin() as conn:
+        result = conn.execute(text("""UPDATE task_approvals SET status=:status
+            WHERE id=:approval_id AND task_id=:task_id AND status='pending'
+            AND expires_at > CURRENT_TIMESTAMP"""),
+            {"status": status, "approval_id": approval_id, "task_id": task_id})
+        if result.rowcount != 1:
+            raise ValueError("This approval has expired, changed, or has already been used.")
+        row = conn.execute(text("SELECT * FROM task_approvals WHERE id=:id"),
+                           {"id": approval_id}).mappings().one()
+        conn.execute(text("""INSERT INTO task_events (task_id, event_type, message)
+            VALUES (:id, :type, :message)"""),
+            {"id": task_id, "type": "approval.approved" if approved else "approval.rejected",
+             "message": f"Approval {status} for {row['tool_name']}."})
+        return dict(row)
+
+
+def consume_task_approval(task_id: str, approval_id: str):
+    with engine.begin() as conn:
+        result = conn.execute(text("""UPDATE task_approvals SET status='consumed'
+            WHERE id=:approval_id AND task_id=:task_id AND status='approved'
+            AND expires_at > CURRENT_TIMESTAMP"""),
+            {"approval_id": approval_id, "task_id": task_id})
+        return result.rowcount == 1
