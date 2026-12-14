@@ -11,7 +11,7 @@ class AgentExecutor:
         self.registry = registry
         self.max_tool_rounds = max(1, min(int(max_tool_rounds), 8))
 
-    async def run(self, adapter: Any, config: Any, messages: list[dict], secret: str | None = None) -> dict:
+    async def run(self, adapter: Any, config: Any, messages: list[dict], secret: str | None = None, approved_action: dict | None = None) -> dict:
         working = [dict(message) for message in messages]
         schemas = self.registry.schemas()
         for _round in range(self.max_tool_rounds):
@@ -28,7 +28,8 @@ class AgentExecutor:
                 name = call.get("name")
                 arguments = call.get("arguments")
                 try:
-                    result = self.registry.execute(name, arguments)
+                    approved = bool(approved_action and approved_action.get('tool_name') == name and approved_action.get('arguments') == arguments)
+                    result = self.registry.execute(name, arguments, {'approved': approved})
                 except (KeyError, ValueError, TypeError) as exc:
                     return {"status": "failed", "error": f"AI requested an invalid or unavailable tool: {exc}"}
                 if result.get("approval_required"):
