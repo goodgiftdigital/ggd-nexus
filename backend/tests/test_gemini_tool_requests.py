@@ -9,6 +9,41 @@ from app.providers.gemini import GeminiAdapter
 
 
 class GeminiToolRequestTests(unittest.TestCase):
+
+    def test_formats_function_call_and_function_response_turns(self):
+        seen = {}
+        def handler(request):
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Done."}]}}]})
+        transport = httpx.MockTransport(handler)
+        original = httpx.AsyncClient
+        def factory(**kwargs):
+            return original(transport=transport, **kwargs)
+        async def run():
+            adapter = GeminiAdapter()
+            config = ProviderConfig("gemini", "gemini", "Gemini", model="gemini-test")
+            messages = [
+                {"role": "user", "content": "Read a file"},
+                {"role": "assistant", "content": "", "tool_calls": [{
+                    "id": "gemini_0", "type": "function",
+                    "function": {"name": "workspace.read_file", "arguments": "{\\"path\\": \\"brief.txt\\"}"}
+                }]},
+                {"role": "tool_result", "name": "workspace.read_file", "tool_call_id": "gemini_0",
+                 "content": "{\\"content\\": \\"hello\\"}"},
+            ]
+            with patch("app.providers.gemini.httpx.AsyncClient", side_effect=factory):
+                result = await adapter.generate_with_tools(config, messages, [
+                    {"name": "workspace.read_file", "description": "Read", "parameters": {"type": "object", "properties": {}}}
+                ], "secret")
+            self.assertEqual(result["content"], "Done.")
+        asyncio.run(run())
+        model_parts = seen["body"]["contents"][1]["parts"]
+        response_parts = seen["body"]["contents"][2]["parts"]
+        self.assertEqual(model_parts[0]["functionCall"]["name"], "workspace.read_file")
+        self.assertEqual(model_parts[0]["functionCall"]["args"], {"path": "brief.txt"})
+        self.assertEqual(response_parts[0]["functionResponse"]["name"], "workspace.read_file")
+        self.assertEqual(response_parts[0]["functionResponse"]["response"]["result"]["content"], "hello")
+
     def test_sends_function_declarations_and_normalizes_call(self):
         seen = {}
         def handler(request):
