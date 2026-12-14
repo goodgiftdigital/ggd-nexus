@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 
@@ -39,6 +40,31 @@ class AgentTaskStorageTests(unittest.TestCase):
         self.assertEqual(restored["prompt"], "Organize my notes")
         self.assertEqual([event["event_type"] for event in events], ["task.created", "task.started"])
 
+
+
+    def test_business_profile_persists_for_agent_context(self):
+        saved = self.storage.save_business_profile({
+            "business_name": "Goodgift Digital",
+            "description": "AI-powered digital solutions",
+            "brand_voice": "Confident and practical",
+        })
+        loaded = self.storage.get_business_profile()
+        self.assertEqual(saved["business_name"], "Goodgift Digital")
+        self.assertEqual(loaded["description"], "AI-powered digital solutions")
+        self.assertEqual(loaded["brand_voice"], "Confident and practical")
+
+    def test_due_one_time_schedule_creates_a_task_and_disables_schedule(self):
+        due = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+        schedule = self.storage.create_agent_schedule(
+            "Prepare my morning report", "gemini", "gemini-2.5-flash",
+            "once", "Africa/Lagos", due,
+        )
+        created = self.storage.claim_due_agent_schedules()
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["prompt"], "Prepare my morning report")
+        stored = next(item for item in self.storage.list_agent_schedules() if item["id"] == schedule["id"])
+        self.assertEqual(stored["enabled"], 0)
+        self.assertEqual(stored["next_run_at"], due)
 
     def test_approval_is_bound_to_task_and_can_only_be_consumed_once(self):
         task = self.storage.create_agent_task("Create a draft", "gemini", "gemini-2.5-flash")
