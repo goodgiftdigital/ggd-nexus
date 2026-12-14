@@ -1,0 +1,98 @@
+from pathlib import Path
+from typing import Any
+
+
+class WorkspaceService:
+    """Bounded, local-only file access rooted inside one user-selected workspace."""
+
+    max_file_bytes = 1_000_000
+    max_results = 200
+    max_depth = 4
+
+    def __init__(self, root: Path):
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _resolve(self, relative_path: str, *, allow_root: bool = False) -> Path:
+        if not isinstance(relative_path, str) or not relative_path.strip():
+            if allow_root:
+                return self.root
+            raise ValueError("Choose a file path inside the workspace.")
+        candidate = Path(relative_path)
+        if candidate.is_absolute() or any(part == ".." for part in candidate.parts):
+            raise ValueError("Workspace paths must stay inside the selected folder.")
+        target = self.root.joinpath(candidate)
+        current = self.root
+        for part in candidate.parts:
+            if part in ("", "."):
+                continue
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("Symbolic links are not allowed in the workspace.")
+        resolved = target.resolve(strict=False)
+        if resolved != self.root and self.root not in resolved.parents:
+            raise ValueError("Workspace paths must stay inside the selected folder.")
+        return resolved
+
+    def list_files(self, relative_dir: str = ".") -> dict[str, Any]:
+        folder = self._resolve(relative_dir, allow_root=True)
+        if not folder.exists() or not folder.is_dir():
+            raise ValueError("That workspace folder does not exist.")
+        items = []
+        for path in sorted(folder.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower()))[: self.max_results]:
+            if path.is_symlink():
+                continue
+            items.append({
+                "name": path.name,
+                "path": path.relative_to(self.root).as_posix(),
+                "kind": "folder" if path.is_dir() else "file",
+                "size": path.stat().st_size if path.is_file() else None,
+            })
+        return {"root": str(self.root), "directory": relative_dir or ".", "files": items}
+
+    def read_file(self, relative_path: str) -> dict[str, Any]:
+        path = self._resolve(relative_path)
+        if not path.exists() or not path.is_file():
+            raise ValueError("The requested workspace file was not found.")
+        if path.stat().st_size > self.max_file_bytes:
+            raise ValueError("This file is larger than the 1 MB workspace reading limit.")
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Only UTF-8 text files can be read by Nexus.") from exc
+        return {"path": path.relative_to(self.root).as_posix(), "content": content}
+
+    def search_files(self, query: str, relative_dir: str = ".") -> dict[str, Any]:
+        needle = query.strip().casefold()
+        if not needle:
+            raise ValueError("Enter text to search for.")
+        folder = self._resolve(relative_dir, allow_root=True)
+        if not folder.exists() or not folder.is_dir():
+            raise ValueError("That workspace folder does not exist.")
+        matches = []
+        for path in folder.rglob("*"):
+            if len(matches) >= self.max_results:
+                break
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                relative = path.relative_to(folder)
+                if len(relative.parts) > self.max_depth or path.stat().st_size > self.max_file_bytes:
+                    continue
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            if needle in text.casefold() or needle in path.name.casefold():
+                matches.append({"path": path.relative_to(self.root).as_posix(), "name": path.name})
+        return {"query": query, "matches": matches}
+
+    def create_file(self, relative_path: str, content: str) -> dict[str, Any]:
+        if len(content.encode("utf-8")) > self.max_file_bytes:
+            raise ValueError("New workspace files are limited to 1 MB.")
+        path = self._resolve(relative_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Re-resolve after directory creation, then use exclusive creation to avoid overwrites.
+        path = self._resolve(relative_path)
+        with path.open("x", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+        return {"created": True, "path": path.relative_to(self.root).as_posix()}
