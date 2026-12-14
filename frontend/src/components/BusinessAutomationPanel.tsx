@@ -27,7 +27,7 @@ export default function BusinessAutomationPanel(){
  return <div className="business-automation-grid">
   <section className="panel business-profile-panel">
    <div className="card-title"><Building2 size={16}/> BUSINESS PROFILE <small>Private local context</small></div>
-   <p className="business-panel-help">Tell Nexus how your business works. This profile is saved on this computer and supplied as context when it handles tasks.</p>
+   <p className="business-panel-help">Tell Nexus how your business works. The profile is stored locally; relevant fields are sent to your selected AI provider with chats and tasks.</p>
    <div className="business-fields">
     <label>BUSINESS NAME<input value={profile.business_name} onChange={e=>update('business_name',e.target.value)} placeholder="Your business name"/></label>
     <label>WHAT THE BUSINESS DOES<textarea rows={3} value={profile.description} onChange={e=>update('description',e.target.value)} placeholder="Describe your business and what makes it valuable."/></label>
