@@ -89,3 +89,6 @@ export const createAgentSchedule=(schedule:{prompt:string,provider:string,model:
 export const setAgentScheduleEnabled=(id:string,enabled:boolean)=>request<{schedule:AgentSchedule}>('/api/agent/schedules/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({enabled})})
 export const deleteAgentSchedule=(id:string)=>request<{ok:boolean}>('/api/agent/schedules/'+encodeURIComponent(id),{method:'DELETE'})
 export const getDailyAgentReport=(date:string)=>request<{date:string,total:number,counts:Record<string,number>,tasks:AgentTask[]}>('/api/agent/reports/daily?date='+encodeURIComponent(date))
+
+export const pauseAgentTask=(id:string)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(id)+'/pause',{method:'POST'})
+export const resumeAgentTask=(id:string)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(id)+'/resume',{method:'POST'})
