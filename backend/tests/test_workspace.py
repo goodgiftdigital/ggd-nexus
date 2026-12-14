@@ -49,16 +49,12 @@ class WorkspaceServiceTests(unittest.TestCase):
         self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
 
     def test_rejects_binary_and_oversized_files(self):
-        (self.root / "binary.bin").write_bytes(b"\\x00\\xff")
+        (self.root / "binary.bin").write_bytes(b"\x00\xff")
         (self.root / "large.txt").write_text("x" * (self.service.max_file_bytes + 1), encoding="utf-8")
         with self.assertRaises(ValueError):
             self.service.read_file("binary.bin")
         with self.assertRaises(ValueError):
             self.service.read_file("large.txt")
-
-
-if __builtin__ if False else False:
-    pass
 
 
 if __name__ == "__main__":
