@@ -78,7 +78,8 @@ class AgentTaskRuntime:
             result = await AgentExecutor(registry, max_tool_rounds=5).run(
                 _ADAPTERS[config.type], config,
                 [{"role": "user", "content": task["prompt"]}],
-                secret, approved_action=approved_action,\n                event_callback=lambda event_type, tool_name: append_task_event(task_id, event_type, f'{tool_name}'),
+                secret, approved_action=approved_action,
+                event_callback=lambda event_type, tool_name: append_task_event(task_id, event_type, f'{tool_name}'),
             )
             if result["status"] == "waiting_approval":
                 approval = result["approval"]
