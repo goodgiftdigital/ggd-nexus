@@ -22,8 +22,17 @@ class AgentExecutor:
                 if not isinstance(content, str) or not content.strip():
                     return {"status": "failed", "error": "The AI returned an empty final response."}
                 return {"status": "completed", "content": content.strip(), "tool_rounds": _round}
-            if content:
-                working.append({"role": "assistant", "content": content})
+            assistant_calls = []
+            for call in calls:
+                assistant_calls.append({
+                    "id": call.get("id") or "tool_call",
+                    "type": "function",
+                    "function": {
+                        "name": call.get("name"),
+                        "arguments": json.dumps(call.get("arguments", {}), ensure_ascii=False),
+                    },
+                })
+            working.append({"role": "assistant", "content": content or "", "tool_calls": assistant_calls})
             for call in calls:
                 name = call.get("name")
                 arguments = call.get("arguments")
@@ -46,7 +55,9 @@ class AgentExecutor:
                         "tool_rounds": _round + 1,
                     }
                 working.append({
-                    "role": "user",
-                    "content": "Tool result for " + name + ": " + json.dumps(result, ensure_ascii=False, default=str),
+                    "role": "tool_result",
+                    "name": name,
+                    "tool_call_id": call.get("id") or "tool_call",
+                    "content": json.dumps(result, ensure_ascii=False, default=str),
                 })
         return {"status": "failed", "error": "The task reached the maximum number of tool rounds.", "tool_rounds": self.max_tool_rounds}
