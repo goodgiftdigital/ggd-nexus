@@ -1,4 +1,5 @@
 from uuid import uuid4
+import hmac
 import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
@@ -13,8 +14,20 @@ from .workspace import WorkspaceService
 from .agents.runtime import AgentTaskRuntime
 
 app = FastAPI(title="GGD Nexus Engine", version="0.5.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Nexus-Token"])
 
+
+
+
+@app.middleware("http")
+async def require_local_engine_token(request, call_next):
+    expected = os.getenv("NEXUS_ENGINE_TOKEN", "").strip()
+    if expected and request.url.path.startswith("/api/"):
+        supplied = request.headers.get("X-Nexus-Token", "")
+        if not hmac.compare_digest(supplied, expected):
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=401, content={"detail": "This Nexus engine session is not authorized."})
+    return await call_next(request)
 
 def get_workspace_service() -> WorkspaceService:
     base = Path(os.getenv("APPDATA", str(Path.home()))) / "Goodgift Digital" / "GGD Nexus" / "Workspace"
