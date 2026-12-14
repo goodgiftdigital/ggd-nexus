@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import os
 import shutil
 import tempfile
@@ -122,7 +123,7 @@ class WorkspaceService:
         except UnicodeDecodeError as exc:
             raise ValueError("Only UTF-8 text files can be edited by Nexus.") from exc
         current_hash = hashlib.sha256(current).hexdigest()
-        if not hashlib.compare_digest(current_hash, expected_sha256):
+        if not hmac.compare_digest(current_hash, expected_sha256):
             raise ValueError("The file changed since it was read. Read it again before editing.")
         descriptor, temporary_name = tempfile.mkstemp(prefix=".nexus-edit-", dir=str(path.parent))
         try:
