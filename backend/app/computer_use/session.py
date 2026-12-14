@@ -63,7 +63,7 @@ class ComputerUseSession:
                             self._state = "takeover"
                             self._reason = "Manual keyboard or mouse input detected. AI control is paused."
             self._listeners = [
-                mouse.Listener(on_click=manual_input, on_scroll=manual_input),
+                mouse.Listener(on_move=manual_input, on_click=manual_input, on_scroll=manual_input),
                 keyboard.Listener(on_press=manual_input),
             ]
             for listener in self._listeners:
