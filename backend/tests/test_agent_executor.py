@@ -95,6 +95,38 @@ class AgentExecutorTests(unittest.TestCase):
 
         asyncio.run(run())
 
+
+    def test_pause_event_blocks_tool_execution_until_resumed(self):
+        executed = []
+        self.registry.register(
+            "workspace.mark",
+            {"type": "object", "description": "Mark a step", "properties": {}, "required": []},
+            lambda args: executed.append(True) or {"ok": True},
+        )
+        async def run():
+            pause_event = asyncio.Event()
+            pause_event.set()
+            class PausingAdapter(FakeAdapter):
+                async def generate_with_tools(inner, config, messages, tools, secret=None):
+                    response = await super(PausingAdapter, inner).generate_with_tools(config, messages, tools, secret)
+                    if len(inner.requests) == 1:
+                        pause_event.clear()
+                    return response
+            adapter = PausingAdapter([
+                {"content": "", "tool_calls": [{"id": "pause-1", "name": "workspace.mark", "arguments": {}}]},
+                {"content": "Finished after resume.", "tool_calls": []},
+            ])
+            worker = asyncio.create_task(AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Do the step"}], pause_event=pause_event
+            ))
+            await asyncio.sleep(0.02)
+            self.assertEqual(executed, [])
+            pause_event.set()
+            result = await worker
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(executed, [True])
+        asyncio.run(run())
+
     def test_rejects_unknown_tools_without_execution(self):
         adapter = FakeAdapter([{"content": "", "tool_calls": [{
             "id": "c3", "name": "system.run_shell", "arguments": {"command": "whoami"}
