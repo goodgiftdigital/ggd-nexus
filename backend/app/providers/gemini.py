@@ -125,7 +125,7 @@ class GeminiAdapter:
             parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
             from .tool_calls import normalize_gemini_function_calls
             calls = normalize_gemini_function_calls([part for part in parts if "functionCall" in part])
-            content = "\\n".join(part.get("text", "") for part in parts if isinstance(part.get("text"), str)).strip()
+            content = "\n".join(part.get("text", "") for part in parts if isinstance(part.get("text"), str)).strip()
             if not calls and not content:
                 raise RuntimeError("Gemini returned neither a message nor a function call.")
             return {"content": content, "tool_calls": calls}
