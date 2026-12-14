@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Callable
 
 from app.agents.executor import AgentExecutor
@@ -11,6 +12,8 @@ from app.storage import append_task_event, create_task_approval, get_agent_task,
 from app.tools.registry import ToolRegistry
 from app.tools.workspace import register_workspace_tools
 from app.tools.computer_use import register_computer_use_tools
+
+logger = logging.getLogger(__name__)
 
 
 class AgentTaskRuntime:
@@ -28,8 +31,11 @@ class AgentTaskRuntime:
 
     async def _schedule_loop(self) -> None:
         while True:
-            for task in claim_due_agent_schedules():
-                self.start(task["id"])
+            try:
+                for task in claim_due_agent_schedules():
+                    self.start(task["id"])
+            except Exception:
+                logger.exception("Scheduled task polling failed; it will retry.")
             await asyncio.sleep(10)
 
     def start(self, task_id: str) -> None:
