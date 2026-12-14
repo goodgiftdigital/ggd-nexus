@@ -47,7 +47,7 @@ export default function WorkspaceExplorer(){
  const saveFile=async()=>{
   if(!selected||!fileHash)return
   setBusy(true)
-  try{const result=await writeWorkspaceFile(selected,content,fileHash);setFileHash(result.sha256);setMessage('Changes saved. Nexus verified the file had not changed since it was opened.');await refresh()}
+  try{const result=await writeWorkspaceFile(selected,content,fileHash);setFileHash(result.sha256);await refresh();setMessage('Changes saved. Nexus verified the file had not changed since it was opened.')}
   catch(e){setMessage(e instanceof Error?e.message:'Could not save this file. Read it again before retrying.')}
   finally{setBusy(false)}
  }
