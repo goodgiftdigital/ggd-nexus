@@ -41,7 +41,7 @@ jobs:
       - name: Package Python sidecar
         shell: pwsh
         run: |
-          pyinstaller --onefile --name nexus-engine --paths backend --collect-all keyring --collect-all win32ctypes --collect-all multipart --distpath src-tauri/binaries backend/engine.py
+          pyinstaller --onefile --name nexus-engine --paths backend --collect-all keyring --collect-all win32ctypes --collect-all multipart --collect-all pywinauto --collect-all pyautogui --collect-all mss --collect-all pynput --collect-all PIL --distpath src-tauri/binaries backend/engine.py
           Rename-Item src-tauri/binaries/nexus-engine.exe nexus-engine-x86_64-pc-windows-msvc.exe
       - name: Generate Windows application icon
         run: |
