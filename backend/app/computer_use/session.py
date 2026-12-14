@@ -149,10 +149,11 @@ class ComputerUseSession:
             frame = capture.grab(monitor)
             from PIL import Image
             image = Image.frombytes("RGB", frame.size, frame.rgb)
+            image.thumbnail((1440, 900))
             buffer = io.BytesIO()
-            image.save(buffer, format="PNG", optimize=True)
+            image.save(buffer, format="JPEG", quality=68, optimize=True)
             screen = {"width": monitor["width"], "height": monitor["height"],
-                      "image_base64": base64.b64encode(buffer.getvalue()).decode("ascii")}
+                      "mime_type": "image/jpeg", "image_base64": base64.b64encode(buffer.getvalue()).decode("ascii")}
         pointer = pyautogui.position()
         self._last_pointer = {"x": int(pointer.x), "y": int(pointer.y)}
         return {
