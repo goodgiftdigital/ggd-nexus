@@ -98,8 +98,8 @@ class AgentTaskRuntime:
                 register_computer_use_tools(registry, self.computer_session)
             profile = get_business_profile()
             profile_fields = ("business_name", "description", "products_services", "target_audience", "brand_voice", "goals", "channels", "working_preferences")
-            profile_context = "\\n".join(f"{field.replace('_', ' ').title()}: {profile[field]}" for field in profile_fields if profile.get(field))
-            task_message = ("Business profile context (use only where relevant):\\n" + profile_context + "\\n\\nUser task: " + task["prompt"]) if profile_context else task["prompt"]
+            profile_context = "\n".join(f"{field.replace('_', ' ').title()}: {profile[field]}" for field in profile_fields if profile.get(field))
+            task_message = ("Business profile context (use only where relevant):\n" + profile_context + "\n\nUser task: " + task["prompt"]) if profile_context else task["prompt"]
             result = await AgentExecutor(registry, max_tool_rounds=5).run(
                 _ADAPTERS[config.type], config,
                 [{"role": "user", "content": task_message}],
