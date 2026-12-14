@@ -52,9 +52,11 @@ export async function importGGUF(file:File,model_name:string):Promise<{operation
 export type WorkspaceEntry={name:string,path:string,kind:'file'|'folder',size:number|null}
 export const getWorkspaceInfo=()=>request<{root:string,local_only:boolean,max_file_bytes:number}>('/api/workspace')
 export const getWorkspaceFiles=(directory='.')=>request<{root:string,directory:string,files:WorkspaceEntry[]}>('/api/workspace/files?directory='+encodeURIComponent(directory))
-export const readWorkspaceFile=(path:string)=>request<{path:string,content:string}>('/api/workspace/read?path='+encodeURIComponent(path))
+export const readWorkspaceFile=(path:string)=>request<{path:string,content:string,sha256:string}>('/api/workspace/read?path='+encodeURIComponent(path))
 export const searchWorkspace=(q:string)=>request<{query:string,matches:{path:string,name:string}[]}>('/api/workspace/search?q='+encodeURIComponent(q))
 export const createWorkspaceFile=(path:string,content:string)=>request<{created:boolean,path:string}>('/api/workspace/files',{method:'POST',body:JSON.stringify({path,content})})
+export const writeWorkspaceFile=(path:string,content:string,expected_sha256:string)=>request<{updated:boolean,path:string,sha256:string}>('/api/workspace/files',{method:'PUT',body:JSON.stringify({path,content,expected_sha256})})
+export const createWorkspaceFolder=(path:string)=>request<{created:boolean,path:string}>('/api/workspace/folders',{method:'POST',body:JSON.stringify({path})})
 
 
 export type AgentTaskStatus='queued'|'running'|'paused'|'waiting_approval'|'completed'|'failed'|'cancelled'|'interrupted'
