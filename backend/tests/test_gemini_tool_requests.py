@@ -26,10 +26,10 @@ class GeminiToolRequestTests(unittest.TestCase):
                 {"role": "user", "content": "Read a file"},
                 {"role": "assistant", "content": "", "tool_calls": [{
                     "id": "gemini_0", "type": "function",
-                    "function": {"name": "workspace.read_file", "arguments": "{\\"path\\": \\"brief.txt\\"}"}
+                    "function": {"name": "workspace.read_file", "arguments": json.dumps({"path": "brief.txt"})}
                 }]},
                 {"role": "tool_result", "name": "workspace.read_file", "tool_call_id": "gemini_0",
-                 "content": "{\\"content\\": \\"hello\\"}"},
+                 "content": json.dumps({"content": "hello"})},
             ]
             with patch("app.providers.gemini.httpx.AsyncClient", side_effect=factory):
                 result = await adapter.generate_with_tools(config, messages, [
