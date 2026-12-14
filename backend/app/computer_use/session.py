@@ -43,7 +43,13 @@ class ComputerUseSession:
                 return self.get_state()
             self._state = "running"
             self._reason = "AI desktop control is active."
-        self._start_manual_input_detection()
+        try:
+            self._start_manual_input_detection()
+        except ComputerUseError:
+            with self._lock:
+                self._state = "stopped"
+                self._reason = "Manual input detection is unavailable; desktop control was not started."
+            raise
         return self.get_state()
 
     def _start_manual_input_detection(self):
@@ -69,8 +75,9 @@ class ComputerUseSession:
             for listener in self._listeners:
                 listener.daemon = True
                 listener.start()
-        except Exception:
+        except Exception as exc:
             self._listeners = []
+            raise ComputerUseError("Manual input detection could not be started. Desktop control remains disabled.") from exc
 
     def _stop_listeners(self):
         for listener in self._listeners:
