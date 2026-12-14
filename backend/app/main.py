@@ -70,7 +70,7 @@ agent_runtime = AgentTaskRuntime(get_workspace_service, computer_use_session)
 
 
 @app.on_event("startup")
-def startup():
+async def startup():
     init_db()
     recover_interrupted_agent_tasks()
     agent_runtime.start_scheduler()
