@@ -66,6 +66,22 @@ class AgentTaskStorageTests(unittest.TestCase):
         self.assertEqual(stored["enabled"], 0)
         self.assertEqual(stored["next_run_at"], due)
 
+
+    def test_daily_report_uses_lagos_calendar_day_not_utc_day(self):
+        from sqlalchemy import text
+        task = self.storage.create_agent_task("Lagos midnight task", "gemini", "gemini-2.5-flash")
+        with self.storage.engine.begin() as conn:
+            conn.execute(text("UPDATE agent_tasks SET created_at=:created WHERE id=:id"),
+                         {"created": "2026-12-13 23:30:00", "id": task["id"]})
+        self.assertEqual(
+            [item["id"] for item in self.storage.list_agent_tasks_for_date("2026-12-14", "Africa/Lagos")],
+            [task["id"]],
+        )
+        self.assertEqual(
+            self.storage.list_agent_tasks_for_date("2026-12-13", "Africa/Lagos"),
+            [],
+        )
+
     def test_approval_is_bound_to_task_and_can_only_be_consumed_once(self):
         task = self.storage.create_agent_task("Create a draft", "gemini", "gemini-2.5-flash")
         approval = self.storage.create_task_approval(
