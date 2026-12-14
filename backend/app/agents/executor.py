@@ -11,11 +11,15 @@ class AgentExecutor:
         self.registry = registry
         self.max_tool_rounds = max(1, min(int(max_tool_rounds), 8))
 
-    async def run(self, adapter: Any, config: Any, messages: list[dict], secret: str | None = None, approved_action: dict | None = None, event_callback: Any = None) -> dict:
+    async def run(self, adapter: Any, config: Any, messages: list[dict], secret: str | None = None, approved_action: dict | None = None, event_callback: Any = None, pause_event: Any = None) -> dict:
         working = [dict(message) for message in messages]
         schemas = self.registry.schemas()
         for _round in range(self.max_tool_rounds):
+            if pause_event is not None:
+                await pause_event.wait()
             response = await adapter.generate_with_tools(config, working, schemas, secret)
+            if pause_event is not None:
+                await pause_event.wait()
             content = response.get("content", "")
             calls = response.get("tool_calls", [])
             if not calls:
@@ -34,6 +38,8 @@ class AgentExecutor:
                 })
             working.append({"role": "assistant", "content": content or "", "tool_calls": assistant_calls})
             for call in calls:
+                if pause_event is not None:
+                    await pause_event.wait()
                 name = call.get("name")
                 arguments = call.get("arguments")
                 try:
