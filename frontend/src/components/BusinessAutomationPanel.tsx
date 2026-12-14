@@ -52,6 +52,6 @@ export default function BusinessAutomationPanel(){
    <div className="schedule-list-head"><b>Your schedules</b><button onClick={refresh}><RefreshCw size={12}/> Refresh</button></div>
    {schedules.length===0?<div className="empty schedule-empty"><CalendarClock size={22}/><b>No scheduled workflows</b><p>Create a schedule to let Nexus start routine tasks automatically.</p></div>:<div className="schedule-list">{schedules.map(item=><div className="schedule-item" key={item.id}><div><b>{item.prompt}</b><small>{new Date(item.next_run_at).toLocaleString()} · {item.cadence} · {item.timezone}</small><span className={item.enabled?'schedule-enabled':'schedule-disabled'}>{item.enabled?'Enabled':'Paused'}</span></div><button title={item.enabled?'Pause schedule':'Enable schedule'} onClick={()=>toggle(item)}>{item.enabled?<Pause size={13}/>:<Play size={13}/>}</button><button title="Delete schedule" onClick={()=>remove(item)}><Trash2 size={13}/></button></div>)}</div>}
   </section>
-  {(notice||error)&&<div className={error?'chat-error':'agent-notice'}>{error?<AlertCircle size={14}/>:<CheckCircle2 size={14}/ >}{error||notice}</div>}
+  {(notice||error)&&<div className={error?'chat-error':'agent-notice'}>{error?<AlertCircle size={14}/>:<CheckCircle2 size={14}/>}{error||notice}</div>}
  </div>
 }
