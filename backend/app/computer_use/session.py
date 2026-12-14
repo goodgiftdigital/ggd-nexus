@@ -123,9 +123,13 @@ class ComputerUseSession:
                     "pointer": dict(self._last_pointer), "last_action": self._last_action}
 
     def _active_window(self):
+        import win32gui
         from pywinauto import Desktop
-        window = Desktop(backend="uia").get_active()
-        if not window or not window.is_visible():
+        handle = win32gui.GetForegroundWindow()
+        if not handle:
+            raise ComputerUseError("No active Windows application is available.")
+        window = Desktop(backend="uia").window(handle=handle)
+        if not window.exists(timeout=0.5) or not window.is_visible():
             raise ComputerUseError("No visible active desktop window is available.")
         return window
 
