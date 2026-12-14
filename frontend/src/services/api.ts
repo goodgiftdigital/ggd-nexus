@@ -45,3 +45,10 @@ export async function importGGUF(file:File,model_name:string):Promise<{operation
  if(!response.ok){let message='GGUF import upload failed ('+response.status+')';try{const data=await response.json();message=data.detail||message}catch{}throw new Error(message)}
  return response.json()
 }
+
+export type WorkspaceEntry={name:string,path:string,kind:'file'|'folder',size:number|null}
+export const getWorkspaceInfo=()=>request<{root:string,local_only:boolean,max_file_bytes:number}>('/api/workspace')
+export const getWorkspaceFiles=(directory='.')=>request<{root:string,directory:string,files:WorkspaceEntry[]}>('/api/workspace/files?directory='+encodeURIComponent(directory))
+export const readWorkspaceFile=(path:string)=>request<{path:string,content:string}>('/api/workspace/read?path='+encodeURIComponent(path))
+export const searchWorkspace=(q:string)=>request<{query:string,matches:{path:string,name:string}[]}>('/api/workspace/search?q='+encodeURIComponent(q))
+export const createWorkspaceFile=(path:string,content:string)=>request<{created:boolean,path:string}>('/api/workspace/files',{method:'POST',body:JSON.stringify({path,content})})
