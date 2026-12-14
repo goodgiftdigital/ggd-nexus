@@ -12,7 +12,7 @@ export default function ComputerUseMonitor(){
    const current=await getComputerSessionState();setState(current)
    if(current.status!=='stopped'){
     const frame=await inspectComputerSession();setInspection(frame)
-   }
+   }else{setInspection(null)}
   }catch(e){setError(e instanceof Error?e.message:'Computer use is not available.')}
  },[])
  useEffect(()=>{refresh();const timer=window.setInterval(refresh,2200);return()=>window.clearInterval(timer)},[refresh])
