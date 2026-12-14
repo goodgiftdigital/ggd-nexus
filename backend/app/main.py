@@ -1,4 +1,6 @@
 from uuid import uuid4
+import os
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -7,9 +9,15 @@ from .chat import generate_reply, ProviderError, test_gemini_key, list_provider_
 from .secrets import get_gemini_key, set_gemini_key, delete_gemini_key, get_provider_secret, set_provider_secret, delete_provider_secret
 from .provider_config import get_all_configs, get_config, save_config, remove_config
 from .storage import init_db, save_user_message, save_assistant_message, list_conversations, get_conversation
+from .workspace import WorkspaceService
 
-app = FastAPI(title="GGD Nexus Engine", version="0.4.0")
+app = FastAPI(title="GGD Nexus Engine", version="0.5.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"], allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+
+
+def get_workspace_service() -> WorkspaceService:
+    base = Path(os.getenv("APPDATA", str(Path.home()))) / "Goodgift Digital" / "GGD Nexus" / "Workspace"
+    return WorkspaceService(base)
 
 
 class ChatRequest(BaseModel):
@@ -35,6 +43,11 @@ class ProviderSecretRequest(BaseModel):
     api_key: str = Field(min_length=1, max_length=2048)
 
 
+class WorkspaceFileRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=1_000_000)
+
+
 @app.on_event("startup")
 def startup():
     init_db()
@@ -42,7 +55,47 @@ def startup():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "ggd-nexus-engine", "version": "0.4.0"}
+    return {"ok": True, "service": "ggd-nexus-engine", "version": "0.5.0"}
+
+
+@app.get("/api/workspace")
+def workspace_info():
+    service = get_workspace_service()
+    return {"root": str(service.root), "local_only": True, "max_file_bytes": service.max_file_bytes}
+
+
+@app.get("/api/workspace/files")
+def workspace_files(directory: str = "."):
+    try:
+        return get_workspace_service().list_files(directory)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/workspace/read")
+def workspace_read(path: str):
+    try:
+        return get_workspace_service().read_file(path)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/workspace/search")
+def workspace_search(q: str, directory: str = "."):
+    try:
+        return get_workspace_service().search_files(q, directory)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/files")
+def workspace_create_file(request: WorkspaceFileRequest):
+    try:
+        return get_workspace_service().create_file(request.path, request.content)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail="That file already exists. Nexus will not overwrite it.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/system/ollama-status")
@@ -176,7 +229,6 @@ async def chat(request: ChatRequest):
 # Ollama Model Studio endpoints. Long-running operations are tracked in-memory for this engine session.
 import tempfile
 import shutil
-from pathlib import Path
 from fastapi import UploadFile, File, Form
 from .models import ollama_manager
 
