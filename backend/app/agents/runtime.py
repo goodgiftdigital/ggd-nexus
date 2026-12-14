@@ -58,7 +58,7 @@ class AgentTaskRuntime:
                 for candidate in ("gemini", "openrouter", "ollama"):
                     try:
                         candidate_config = get_config(candidate)
-                        if candidate_config.enabled and (candidate_config.type == "ollama" or _secret(candidate)):
+                        if candidate_config.enabled and (candidate_config.type == "ollama" and candidate_config.model or candidate_config.type != "ollama" and _secret(candidate)):
                             provider_id = candidate
                             break
                     except Exception:
@@ -78,7 +78,7 @@ class AgentTaskRuntime:
             result = await AgentExecutor(registry, max_tool_rounds=5).run(
                 _ADAPTERS[config.type], config,
                 [{"role": "user", "content": task["prompt"]}],
-                secret, approved_action=approved_action,
+                secret, approved_action=approved_action,\n                event_callback=lambda event_type, tool_name: append_task_event(task_id, event_type, f'{tool_name}'),
             )
             if result["status"] == "waiting_approval":
                 approval = result["approval"]
