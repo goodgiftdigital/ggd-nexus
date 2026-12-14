@@ -75,10 +75,16 @@ class OpenAICompatibleAdapter:
         base = validate_base_url(config.base_url or "")
         headers = {"Authorization": f"Bearer {secret}"} if secret else {}
         functions = [{"type": "function", "function": item} for item in tools]
+        provider_messages = []
+        for message in messages:
+            if message.get("role") == "tool_result":
+                provider_messages.append({"role": "tool", "tool_call_id": message.get("tool_call_id"), "name": message.get("name"), "content": message.get("content", "")})
+            else:
+                provider_messages.append(message)
         try:
             async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
                 response = await client.post(f"{base}/chat/completions", headers=headers, json={
-                    "model": config.model, "messages": messages, "tools": functions,
+                    "model": config.model, "messages": provider_messages, "tools": functions,
                     "tool_choice": "auto", "stream": False,
                 })
                 response.raise_for_status()
