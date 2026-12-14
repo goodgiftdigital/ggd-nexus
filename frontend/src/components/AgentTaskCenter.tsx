@@ -80,6 +80,6 @@ export default function AgentTaskCenter(){
   </div>
   <BusinessAutomationPanel/>
   <ComputerUseMonitor/>
-  <p className="agent-safety-note"><ShieldCheck size={13}/> Nexus only has access to registered workspace tools in this milestone. File creation requires your approval; existing files are never overwritten.</p>
+  <p className="agent-safety-note"><ShieldCheck size={13}/> Nexus uses allow-listed local workspace tools. File creation, edits, moves and desktop input require approval. Computer use is available only while you have explicitly started the Windows session.</p>
  </section>
 }
