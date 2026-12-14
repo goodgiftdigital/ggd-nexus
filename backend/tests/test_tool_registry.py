@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.tools.registry import ToolRegistry, register_workspace_tools
+from app.tools.registry import ToolRegistry
+from app.tools.workspace import register_workspace_tools
 from app.workspace import WorkspaceService
 
 
