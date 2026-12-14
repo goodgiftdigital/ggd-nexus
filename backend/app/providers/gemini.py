@@ -71,8 +71,21 @@ class GeminiAdapter:
         for message in messages:
             role = "model" if message.get("role") in {"assistant", "model"} else "user"
             contents.append({"role": role, "parts": [{"text": message.get("content", "")}]})
+        def to_gemini_schema(schema: dict) -> dict:
+            converted = {}
+            for key, value in schema.items():
+                if key == "type" and isinstance(value, str):
+                    converted[key] = value.upper()
+                elif key == "properties" and isinstance(value, dict):
+                    converted[key] = {name: to_gemini_schema(prop) for name, prop in value.items()}
+                elif key == "items" and isinstance(value, dict):
+                    converted[key] = to_gemini_schema(value)
+                elif key in {"description", "required", "enum", "format", "nullable"}:
+                    converted[key] = value
+            return converted
+
         declarations = [{"name": item["name"], "description": item.get("description", ""),
-                         "parameters": item.get("parameters", {"type": "object", "properties": {}})}
+                         "parameters": to_gemini_schema(item.get("parameters", {"type": "object", "properties": {}}))}
                         for item in tools]
         try:
             async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
