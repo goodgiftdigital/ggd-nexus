@@ -71,6 +71,7 @@ export default function AgentTaskCenter(){
     </>}
    </section>
   </div>
-  <ComputerUseMonitor/>\n  <p className="agent-safety-note"><ShieldCheck size={13}/> Nexus only has access to registered workspace tools in this milestone. File creation requires your approval; existing files are never overwritten.</p>
+  <ComputerUseMonitor/>
+  <p className="agent-safety-note"><ShieldCheck size={13}/> Nexus only has access to registered workspace tools in this milestone. File creation requires your approval; existing files are never overwritten.</p>
  </section>
 }
