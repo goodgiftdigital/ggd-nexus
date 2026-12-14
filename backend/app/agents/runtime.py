@@ -7,7 +7,7 @@ from typing import Callable
 from app.agents.executor import AgentExecutor
 from app.chat import _ADAPTERS, _secret
 from app.provider_config import get_config
-from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task, claim_due_agent_schedules
+from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task, claim_due_agent_schedules, get_business_profile
 from app.tools.registry import ToolRegistry
 from app.tools.workspace import register_workspace_tools
 from app.tools.computer_use import register_computer_use_tools
@@ -90,9 +90,13 @@ class AgentTaskRuntime:
             register_workspace_tools(registry, self.workspace_factory())
             if self.computer_session is not None:
                 register_computer_use_tools(registry, self.computer_session)
+            profile = get_business_profile()
+            profile_fields = ("business_name", "description", "products_services", "target_audience", "brand_voice", "goals", "channels", "working_preferences")
+            profile_context = "\\n".join(f"{field.replace('_', ' ').title()}: {profile[field]}" for field in profile_fields if profile.get(field))
+            task_message = ("Business profile context (use only where relevant):\\n" + profile_context + "\\n\\nUser task: " + task["prompt"]) if profile_context else task["prompt"]
             result = await AgentExecutor(registry, max_tool_rounds=5).run(
                 _ADAPTERS[config.type], config,
-                [{"role": "user", "content": task["prompt"]}],
+                [{"role": "user", "content": task_message}],
                 secret, approved_action=approved_action,
                 event_callback=lambda event_type, tool_name: append_task_event(task_id, event_type, f'{tool_name}'),
             )
