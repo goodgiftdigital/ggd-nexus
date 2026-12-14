@@ -1,3 +1,7 @@
+import hashlib
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +64,8 @@ class WorkspaceService:
             content = path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError("Only UTF-8 text files can be read by Nexus.") from exc
-        return {"path": path.relative_to(self.root).as_posix(), "content": content}
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        return {"path": path.relative_to(self.root).as_posix(), "content": content, "sha256": digest}
 
     def search_files(self, query: str, relative_dir: str = ".") -> dict[str, Any]:
         needle = query.strip().casefold()
@@ -96,3 +101,65 @@ class WorkspaceService:
         with path.open("x", encoding="utf-8", newline="") as handle:
             handle.write(content)
         return {"created": True, "path": path.relative_to(self.root).as_posix()}
+
+
+    def create_folder(self, relative_path: str) -> dict[str, Any]:
+        path = self._resolve(relative_path)
+        path.mkdir(parents=True, exist_ok=False)
+        return {"created": True, "path": path.relative_to(self.root).as_posix()}
+
+    def write_file(self, relative_path: str, content: str, expected_sha256: str) -> dict[str, Any]:
+        if not isinstance(expected_sha256, str) or len(expected_sha256) != 64:
+            raise ValueError("A current file hash is required before editing an existing file.")
+        if len(content.encode("utf-8")) > self.max_file_bytes:
+            raise ValueError("Edited workspace files are limited to 1 MB.")
+        path = self._resolve(relative_path)
+        if not path.exists() or not path.is_file():
+            raise ValueError("The requested workspace file does not exist.")
+        current = path.read_bytes()
+        try:
+            current.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Only UTF-8 text files can be edited by Nexus.") from exc
+        current_hash = hashlib.sha256(current).hexdigest()
+        if not hashlib.compare_digest(current_hash, expected_sha256):
+            raise ValueError("The file changed since it was read. Read it again before editing.")
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".nexus-edit-", dir=str(path.parent))
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            # Re-check the expected version immediately before the atomic replacement.
+            latest_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+            if not hashlib.compare_digest(latest_hash, expected_sha256):
+                raise ValueError("The file changed while the edit was being prepared. No changes were saved.")
+            os.replace(temporary_name, path)
+        finally:
+            if os.path.exists(temporary_name):
+                os.unlink(temporary_name)
+        return {"updated": True, "path": path.relative_to(self.root).as_posix(),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    def move_file(self, source_path: str, destination_path: str) -> dict[str, Any]:
+        source = self._resolve(source_path)
+        destination = self._resolve(destination_path)
+        if not source.exists() or not source.is_file():
+            raise ValueError("Only existing files can be moved by this tool.")
+        if source.stat().st_size > 100_000_000:
+            raise ValueError("Files larger than 100 MB cannot be moved by this tool.")
+        if destination.exists():
+            raise FileExistsError("The destination already exists; Nexus will not overwrite it.")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        source = self._resolve(source_path)
+        destination = self._resolve(destination_path)
+        if destination.exists():
+            raise FileExistsError("The destination already exists; Nexus will not overwrite it.")
+        try:
+            with source.open("rb") as input_file, destination.open("xb") as output_file:
+                shutil.copyfileobj(input_file, output_file, length=1024 * 1024)
+            source.unlink()
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+        return {"moved": True, "source": source_path, "destination": destination_path}
