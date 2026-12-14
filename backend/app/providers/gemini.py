@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import httpx
+import json
 from .base import ProviderConfig, provider_error
 
 
@@ -69,8 +70,30 @@ class GeminiAdapter:
         model = config.model or "gemini-2.5-flash"
         contents = []
         for message in messages:
-            role = "model" if message.get("role") in {"assistant", "model"} else "user"
-            contents.append({"role": role, "parts": [{"text": message.get("content", "")}]})
+            message_role = message.get("role")
+            if message_role == "tool_result":
+                try:
+                    tool_result = json.loads(message.get("content", "{}"))
+                except (TypeError, ValueError) as exc:
+                    raise RuntimeError("The local tool returned an invalid result.") from exc
+                contents.append({"role": "user", "parts": [{
+                    "functionResponse": {"name": message.get("name"), "response": {"result": tool_result}}
+                }]})
+            elif message_role == "assistant" and message.get("tool_calls"):
+                parts = []
+                if message.get("content"):
+                    parts.append({"text": message["content"]})
+                for call in message["tool_calls"]:
+                    function = call.get("function", {})
+                    try:
+                        arguments = json.loads(function.get("arguments", "{}"))
+                    except (TypeError, ValueError) as exc:
+                        raise RuntimeError("The AI returned invalid function arguments.") from exc
+                    parts.append({"functionCall": {"name": function.get("name"), "args": arguments}})
+                contents.append({"role": "model", "parts": parts})
+            else:
+                role = "model" if message_role in {"assistant", "model"} else "user"
+                contents.append({"role": role, "parts": [{"text": message.get("content", "")}]})
         def to_gemini_schema(schema: dict) -> dict:
             converted = {}
             for key, value in schema.items():
