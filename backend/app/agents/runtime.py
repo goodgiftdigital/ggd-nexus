@@ -94,7 +94,7 @@ class AgentTaskRuntime:
                 raise RuntimeError(f"{config.name} has no saved API credential.")
             registry = ToolRegistry()
             register_workspace_tools(registry, self.workspace_factory())
-            if self.computer_session is not None:
+            if self.computer_session is not None and self.computer_session.get_state().get("status") == "running":
                 register_computer_use_tools(registry, self.computer_session)
             profile = get_business_profile()
             profile_fields = ("business_name", "description", "products_services", "target_audience", "brand_voice", "goals", "channels", "working_preferences")
