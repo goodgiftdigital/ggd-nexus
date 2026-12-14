@@ -57,3 +57,45 @@ class GeminiAdapter:
             raise RuntimeError("Gemini request timed out. Try again or select another model.") from exc
         except httpx.HTTPError as exc:
             raise RuntimeError("Could not connect to Gemini. Check your network connection.") from exc
+
+
+    async def generate_with_tools(self, config: ProviderConfig, messages: list[dict], tools: list[dict],
+                                  secret: str | None = None) -> dict:
+        """Use Gemini function calling while keeping the normal chat path unchanged."""
+        if not secret:
+            raise RuntimeError("Add a Gemini API key in AI Settings.")
+        if not tools:
+            raise ValueError("At least one registered tool is required.")
+        model = config.model or "gemini-2.5-flash"
+        contents = []
+        for message in messages:
+            role = "model" if message.get("role") in {"assistant", "model"} else "user"
+            contents.append({"role": role, "parts": [{"text": message.get("content", "")}]})
+        declarations = [{"name": item["name"], "description": item.get("description", ""),
+                         "parameters": item.get("parameters", {"type": "object", "properties": {}})}
+                        for item in tools]
+        try:
+            async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
+                response = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": secret},
+                    json={"contents": contents, "tools": [{"functionDeclarations": declarations}],
+                          "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+                          "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2048}},
+                )
+                response.raise_for_status()
+                data = response.json()
+            candidates = data.get("candidates", [])
+            parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+            from .tool_calls import normalize_gemini_function_calls
+            calls = normalize_gemini_function_calls([part for part in parts if "functionCall" in part])
+            content = "\\n".join(part.get("text", "") for part in parts if isinstance(part.get("text"), str)).strip()
+            if not calls and not content:
+                raise RuntimeError("Gemini returned neither a message nor a function call.")
+            return {"content": content, "tool_calls": calls}
+        except httpx.HTTPStatusError as exc:
+            raise RuntimeError(provider_error(exc.response.status_code)) from exc
+        except httpx.TimeoutException as exc:
+            raise RuntimeError("Gemini request timed out. Try again or select another model.") from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError("Could not connect to Gemini. Check your network connection.") from exc
