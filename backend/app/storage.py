@@ -296,6 +296,7 @@ def claim_due_agent_schedules():
             enabled = 1
             if schedule["cadence"] == "once":
                 enabled = 0
+                next_run = schedule["next_run_at"]
             else:
                 zone = ZoneInfo(schedule["timezone"])
                 local_next = datetime.fromisoformat(schedule["next_run_at"]).astimezone(zone)
