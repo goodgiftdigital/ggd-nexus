@@ -63,3 +63,40 @@ class OpenAICompatibleAdapter:
             raise RuntimeError("The provider request timed out. Try again or select another model.") from exc
         except httpx.HTTPError as exc:
             raise RuntimeError("Could not connect to the provider. Check its URL and network connection.") from exc
+
+
+    async def generate_with_tools(self, config: ProviderConfig, messages: list[dict], tools: list[dict],
+                                  secret: str | None = None) -> dict:
+        """Request a structured tool turn without changing ordinary chat generation."""
+        if not config.model:
+            raise RuntimeError("Select a model in AI Settings before starting an agent task.")
+        if not tools:
+            raise ValueError("At least one registered tool is required.")
+        base = validate_base_url(config.base_url or "")
+        headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+        functions = [{"type": "function", "function": item} for item in tools]
+        try:
+            async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
+                response = await client.post(f"{base}/chat/completions", headers=headers, json={
+                    "model": config.model, "messages": messages, "tools": functions,
+                    "tool_choice": "auto", "stream": False,
+                })
+                response.raise_for_status()
+                data = response.json()
+            message = data.get("choices", [{}])[0].get("message", {})
+            from .tool_calls import normalize_openai_tool_calls
+            calls = normalize_openai_tool_calls(message.get("tool_calls", []))
+            content = message.get("content") or ""
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+            if not isinstance(content, str):
+                raise RuntimeError("The provider returned an unsupported response format.")
+            if not calls and not content.strip():
+                raise RuntimeError("The provider returned neither a message nor a tool call.")
+            return {"content": content.strip(), "tool_calls": calls}
+        except httpx.HTTPStatusError as exc:
+            raise RuntimeError(provider_error(exc.response.status_code)) from exc
+        except httpx.TimeoutException as exc:
+            raise RuntimeError("The provider request timed out. Try again or select another model.") from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError("Could not connect to the provider. Check its URL and network connection.") from exc
