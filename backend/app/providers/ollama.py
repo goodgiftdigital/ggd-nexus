@@ -55,10 +55,16 @@ class OllamaAdapter:
             raise ValueError("At least one registered tool is required.")
         base = (config.base_url or "http://127.0.0.1:11434").rstrip("/")
         declarations = [{"type": "function", "function": item} for item in tools]
+        provider_messages = []
+        for message in messages:
+            if message.get("role") == "tool_result":
+                provider_messages.append({"role": "tool", "tool_name": message.get("name"), "content": message.get("content", "")})
+            else:
+                provider_messages.append(message)
         try:
             async with httpx.AsyncClient(timeout=120) as client:
                 response = await client.post(f"{base}/api/chat", json={
-                    "model": config.model, "messages": messages, "tools": declarations, "stream": False
+                    "model": config.model, "messages": provider_messages, "tools": declarations, "stream": False
                 })
                 response.raise_for_status()
                 data = response.json()
