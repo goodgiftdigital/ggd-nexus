@@ -17,7 +17,7 @@ export default function BusinessAutomationPanel(){
  const [error,setError]=useState('')
  const [reportDate,setReportDate]=useState(new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'}))
  const [report,setReport]=useState<{date:string,total:number,counts:Record<string,number>,tasks:AgentTask[]}|null>(null)
- const refresh=async()=>{try{const [p,s,d]=await Promise.all([getBusinessProfile(),getAgentSchedules(),getDailyAgentReport(reportDate)]);const {updated_at,...form}=p.profile;setProfile(form);setSchedules(s.schedules);setReport(d)}catch(e){setError(e instanceof Error?e.message:'Could not load business settings.')}}
+ const refresh=async()=>{try{const [p,s,d]=await Promise.all([getBusinessProfile(),getAgentSchedules(),getDailyAgentReport(reportDate)]);const {updated_at,...form}=p.profile;setProfile(form);setSchedules(s.schedules);setReport(d);setError('')}catch(e){setError(e instanceof Error?e.message:'Could not load business settings.')}}
  useEffect(()=>{refresh()},[reportDate])
  const update=(key:keyof ProfileForm,value:string)=>setProfile(current=>({...current,[key]:value}))
  const save=async()=>{setBusy(true);setError('');setNotice('');try{const result=await saveBusinessProfile(profile);const {updated_at,...form}=result.profile;setProfile(form);setNotice('Business profile saved. New AI tasks will use this context.')}catch(e){setError(e instanceof Error?e.message:'Could not save business profile.')}finally{setBusy(false)}}
