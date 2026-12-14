@@ -1,4 +1,6 @@
 from uuid import uuid4
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import hmac
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ from .router.llm_router import ollama_status
 from .chat import generate_reply, ProviderError, test_gemini_key, list_provider_models, test_provider
 from .secrets import get_gemini_key, set_gemini_key, delete_gemini_key, get_provider_secret, set_provider_secret, delete_provider_secret
 from .provider_config import get_all_configs, get_config, save_config, remove_config
-from .storage import (init_db, save_user_message, save_assistant_message, list_conversations, get_conversation, create_agent_task, get_agent_task, list_agent_tasks, update_agent_task, append_task_event, list_task_events, recover_interrupted_agent_tasks, list_pending_task_approvals, create_task_approval, decide_task_approval, consume_task_approval)
+from .storage import (init_db, save_user_message, save_assistant_message, list_conversations, get_conversation, create_agent_task, get_agent_task, list_agent_tasks, update_agent_task, append_task_event, list_task_events, recover_interrupted_agent_tasks, list_pending_task_approvals, create_task_approval, decide_task_approval, consume_task_approval, get_business_profile, save_business_profile, create_agent_schedule, list_agent_schedules, set_agent_schedule_enabled, delete_agent_schedule, list_agent_tasks_for_date)
 from .workspace import WorkspaceService
 from .agents.runtime import AgentTaskRuntime
 from .computer_use import ComputerUseError, ComputerUseSession
@@ -71,6 +73,7 @@ agent_runtime = AgentTaskRuntime(get_workspace_service, computer_use_session)
 def startup():
     init_db()
     recover_interrupted_agent_tasks()
+    agent_runtime.start_scheduler()
 
 
 @app.on_event("shutdown")
@@ -124,6 +127,95 @@ def workspace_create_file(request: WorkspaceFileRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+
+
+
+
+class BusinessProfileRequest(BaseModel):
+    business_name: str = Field(default="", max_length=160)
+    description: str = Field(default="", max_length=4000)
+    products_services: str = Field(default="", max_length=4000)
+    target_audience: str = Field(default="", max_length=2000)
+    brand_voice: str = Field(default="", max_length=1000)
+    goals: str = Field(default="", max_length=2000)
+    channels: str = Field(default="", max_length=2000)
+    working_preferences: str = Field(default="", max_length=2000)
+
+
+class AgentScheduleRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=12000)
+    provider: str = Field(default="auto", min_length=1, max_length=64)
+    model: str | None = Field(default=None, max_length=200)
+    cadence: str = Field(default="once")
+    run_at: str = Field(min_length=16, max_length=32)
+    timezone: str = Field(default="Africa/Lagos", max_length=80)
+
+
+class ScheduleEnabledRequest(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/business-profile")
+def business_profile():
+    return {"profile": get_business_profile()}
+
+
+@app.put("/api/business-profile")
+def update_business_profile(request: BusinessProfileRequest):
+    return {"profile": save_business_profile(request.model_dump())}
+
+
+@app.get("/api/agent/schedules")
+def agent_schedules():
+    return {"schedules": list_agent_schedules()}
+
+
+@app.post("/api/agent/schedules")
+def create_agent_schedule_route(request: AgentScheduleRequest):
+    try:
+        if request.cadence not in {"once", "daily", "weekly"}:
+            raise ValueError("Choose once, daily, or weekly recurrence.")
+        zone = ZoneInfo(request.timezone)
+        local_run = datetime.fromisoformat(request.run_at)
+        if local_run.tzinfo is not None:
+            raise ValueError("Enter the scheduled date and time without a UTC offset; choose the timezone separately.")
+        run_utc = local_run.replace(tzinfo=zone).astimezone(timezone.utc)
+        if run_utc <= datetime.now(timezone.utc):
+            raise ValueError("The scheduled time must be in the future.")
+        schedule = create_agent_schedule(
+            request.prompt.strip(), request.provider, request.model, request.cadence,
+            request.timezone, run_utc.isoformat(timespec="seconds"),
+        )
+        return {"schedule": schedule}
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.put("/api/agent/schedules/{schedule_id}")
+def update_agent_schedule(schedule_id: str, request: ScheduleEnabledRequest):
+    try:
+        return {"schedule": set_agent_schedule_enabled(schedule_id, request.enabled)}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Schedule not found.") from exc
+
+
+@app.delete("/api/agent/schedules/{schedule_id}")
+def remove_agent_schedule(schedule_id: str):
+    if not delete_agent_schedule(schedule_id):
+        raise HTTPException(status_code=404, detail="Schedule not found.")
+    return {"ok": True}
+
+
+@app.get("/api/agent/reports/daily")
+def daily_agent_report(date: str):
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Date must use YYYY-MM-DD.") from exc
+    tasks = list_agent_tasks_for_date(date)
+    counts = {status: sum(1 for task in tasks if task["status"] == status)
+              for status in ("queued", "running", "waiting_approval", "completed", "failed", "cancelled", "interrupted")}
+    return {"date": date, "total": len(tasks), "counts": counts, "tasks": tasks}
 
 
 class AgentTaskRequest(BaseModel):
