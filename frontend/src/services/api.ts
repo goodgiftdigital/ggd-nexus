@@ -57,7 +57,7 @@ export const searchWorkspace=(q:string)=>request<{query:string,matches:{path:str
 export const createWorkspaceFile=(path:string,content:string)=>request<{created:boolean,path:string}>('/api/workspace/files',{method:'POST',body:JSON.stringify({path,content})})
 
 
-export type AgentTaskStatus='queued'|'running'|'waiting_approval'|'completed'|'failed'|'cancelled'|'interrupted'
+export type AgentTaskStatus='queued'|'running'|'paused'|'waiting_approval'|'completed'|'failed'|'cancelled'|'interrupted'
 export type AgentTask={id:string,prompt:string,provider:string,model:string|null,status:AgentTaskStatus,result:string|null,error:string|null,created_at:string,updated_at:string}
 export type AgentTaskEvent={id:number,task_id:string,event_type:string,message:string,created_at:string}
 export type AgentApproval={id:string,task_id:string,tool_name:string,arguments_json:string,status:string,expires_at:string,created_at:string}
