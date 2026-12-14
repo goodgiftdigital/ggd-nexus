@@ -70,7 +70,7 @@ export const decideAgentApproval=(taskId:string,approvalId:string,approved:boole
 
 
 export type ComputerSessionState={status:'stopped'|'running'|'paused'|'takeover',reason:string,pointer:{x:number,y:number},last_action:Record<string,unknown>|null}
-export type ComputerInspection={active_window:{title:string,bounds:{left:number,top:number,right:number,bottom:number}},elements:{name:string,control_type:string,enabled:boolean,bounds:Record<string,number>}[],screen:{width:number,height:number,image_base64:string},pointer:{x:number,y:number},perception:string}
+export type ComputerInspection={active_window:{title:string,bounds:{left:number,top:number,right:number,bottom:number}},elements:{name:string,control_type:string,enabled:boolean,bounds:Record<string,number>}[],screen:{width:number,height:number,mime_type:string,image_base64:string},pointer:{x:number,y:number},perception:string}
 export const getComputerSessionState=()=>request<ComputerSessionState>('/api/computer/session')
 export const startComputerSession=()=>request<ComputerSessionState>('/api/computer/session/start',{method:'POST'})
 export const inspectComputerSession=()=>request<ComputerInspection>('/api/computer/session/inspect',{method:'POST'})
