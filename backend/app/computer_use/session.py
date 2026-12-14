@@ -56,8 +56,9 @@ class ComputerUseSession:
         try:
             from pynput import keyboard, mouse
             self._dispatching = False
+            self._suppress_input_until = 0.0
             def manual_input(*_args):
-                if not getattr(self, "_dispatching", False):
+                if not getattr(self, "_dispatching", False) and time.monotonic() >= getattr(self, "_suppress_input_until", 0.0):
                     try:
                         active_title = (self._active_window().window_text() or "").casefold()
                         if "ggd nexus" in active_title:
@@ -262,5 +263,6 @@ class ComputerUseSession:
                 result["verified"] = True
         finally:
             self._dispatching = False
+            self._suppress_input_until = time.monotonic() + 0.3
         self._last_action = result
         return {**result, "state": self.get_state()}
