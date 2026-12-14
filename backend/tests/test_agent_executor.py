@@ -62,6 +62,39 @@ class AgentExecutorTests(unittest.TestCase):
             self.assertEqual(len(adapter.requests), 1)
         asyncio.run(run())
 
+
+    def test_approved_action_executes_only_when_exact_arguments_match(self):
+        adapter = FakeAdapter([
+            {"content": "", "tool_calls": [{"id": "c4", "name": "workspace.create_file",
+             "arguments": {"path": "new.txt", "content": "draft"}}]},
+            {"content": "Created the draft.", "tool_calls": []},
+        ])
+        async def run():
+            result = await AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Create a file"}],
+                approved_action={"tool_name": "workspace.create_file",
+                                 "arguments": {"path": "new.txt", "content": "draft"}}
+            )
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["content"], "Created the draft.")
+
+        asyncio.run(run())
+
+    def test_changed_arguments_still_require_approval(self):
+        adapter = FakeAdapter([{"content": "", "tool_calls": [{
+            "id": "c5", "name": "workspace.create_file",
+            "arguments": {"path": "other.txt", "content": "changed"}
+        }]}])
+        async def run():
+            result = await AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Create a file"}],
+                approved_action={"tool_name": "workspace.create_file",
+                                 "arguments": {"path": "new.txt", "content": "draft"}}
+            )
+            self.assertEqual(result["status"], "waiting_approval")
+
+        asyncio.run(run())
+
     def test_rejects_unknown_tools_without_execution(self):
         adapter = FakeAdapter([{"content": "", "tool_calls": [{
             "id": "c3", "name": "system.run_shell", "arguments": {"command": "whoami"}
