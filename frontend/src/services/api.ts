@@ -52,3 +52,15 @@ export const getWorkspaceFiles=(directory='.')=>request<{root:string,directory:s
 export const readWorkspaceFile=(path:string)=>request<{path:string,content:string}>('/api/workspace/read?path='+encodeURIComponent(path))
 export const searchWorkspace=(q:string)=>request<{query:string,matches:{path:string,name:string}[]}>('/api/workspace/search?q='+encodeURIComponent(q))
 export const createWorkspaceFile=(path:string,content:string)=>request<{created:boolean,path:string}>('/api/workspace/files',{method:'POST',body:JSON.stringify({path,content})})
+
+
+export type AgentTaskStatus='queued'|'running'|'waiting_approval'|'completed'|'failed'|'cancelled'|'interrupted'
+export type AgentTask={id:string,prompt:string,provider:string,model:string|null,status:AgentTaskStatus,result:string|null,error:string|null,created_at:string,updated_at:string}
+export type AgentTaskEvent={id:number,task_id:string,event_type:string,message:string,created_at:string}
+export type AgentApproval={id:string,task_id:string,tool_name:string,arguments_json:string,status:string,expires_at:string,created_at:string}
+export const createAgentTask=(prompt:string,provider:string,model:string|null)=>request<{task:AgentTask}>('/api/agent/tasks',{method:'POST',body:JSON.stringify({prompt,provider,model})})
+export const getAgentTasks=(limit=100)=>request<{tasks:AgentTask[]}>('/api/agent/tasks?limit='+limit)
+export const getAgentTask=(id:string)=>request<{task:AgentTask,approvals:AgentApproval[]}>('/api/agent/tasks/'+encodeURIComponent(id))
+export const getAgentTaskEvents=(id:string)=>request<{events:AgentTaskEvent[]}>('/api/agent/tasks/'+encodeURIComponent(id)+'/events')
+export const cancelAgentTask=(id:string)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(id)+'/cancel',{method:'POST'})
+export const decideAgentApproval=(taskId:string,approvalId:string,approved:boolean)=>request<{ok:boolean,status:string}>('/api/agent/tasks/'+encodeURIComponent(taskId)+'/approvals/'+encodeURIComponent(approvalId),{method:'POST',body:JSON.stringify({approved})})
