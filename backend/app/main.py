@@ -465,7 +465,11 @@ async def chat(request: ChatRequest):
     previous = get_conversation(conversation_id)
     history = previous["messages"][-12:] if previous else []
     context = "\n".join(f"{item['role'].upper()}: {item['content']}" for item in history)
-    contextual_prompt = f"Previous conversation:\n{context}\n\nUSER: {prompt}" if context else prompt
+    profile = get_business_profile()
+    profile_fields = ("business_name", "description", "products_services", "target_audience", "brand_voice", "goals", "channels", "working_preferences")
+    business_context = "\n".join(f"{field.replace('_', ' ').title()}: {profile[field]}" for field in profile_fields if profile.get(field))
+    contextual_prompt = f"Business profile context (use only where relevant):\n{business_context}\n\n" if business_context else ""
+    contextual_prompt += (f"Previous conversation:\n{context}\n\n" if context else "") + f"USER: {prompt}"
     save_user_message(conversation_id, prompt[:80], prompt, request.provider)
     try:
         reply, actual_provider, actual_model = await generate_reply(contextual_prompt, request.provider, request.model)
