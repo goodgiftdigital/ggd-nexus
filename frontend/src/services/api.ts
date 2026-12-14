@@ -78,3 +78,14 @@ export const pauseComputerSession=()=>request<ComputerSessionState>('/api/comput
 export const resumeComputerSession=()=>request<ComputerSessionState>('/api/computer/session/resume',{method:'POST'})
 export const stopComputerSession=()=>request<ComputerSessionState>('/api/computer/session/stop',{method:'POST'})
 export const takeOverComputerSession=()=>request<ComputerSessionState>('/api/computer/session/takeover',{method:'POST'})
+
+
+export type BusinessProfile={business_name:string,description:string,products_services:string,target_audience:string,brand_voice:string,goals:string,channels:string,working_preferences:string,updated_at:string|null}
+export type AgentSchedule={id:string,prompt:string,provider:string,model:string|null,cadence:string,timezone:string,next_run_at:string,enabled:number,created_at:string,updated_at:string}
+export const getBusinessProfile=()=>request<{profile:BusinessProfile}>('/api/business-profile')
+export const saveBusinessProfile=(profile:Omit<BusinessProfile,'updated_at'>)=>request<{profile:BusinessProfile}>('/api/business-profile',{method:'PUT',body:JSON.stringify(profile)})
+export const getAgentSchedules=()=>request<{schedules:AgentSchedule[]}>('/api/agent/schedules')
+export const createAgentSchedule=(schedule:{prompt:string,provider:string,model:string|null,cadence:string,run_at:string,timezone:string})=>request<{schedule:AgentSchedule}>('/api/agent/schedules',{method:'POST',body:JSON.stringify(schedule)})
+export const setAgentScheduleEnabled=(id:string,enabled:boolean)=>request<{schedule:AgentSchedule}>('/api/agent/schedules/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({enabled})})
+export const deleteAgentSchedule=(id:string)=>request<{ok:boolean}>('/api/agent/schedules/'+encodeURIComponent(id),{method:'DELETE'})
+export const getDailyAgentReport=(date:string)=>request<{date:string,total:number,counts:Record<string,number>,tasks:AgentTask[]}>('/api/agent/reports/daily?date='+encodeURIComponent(date))
