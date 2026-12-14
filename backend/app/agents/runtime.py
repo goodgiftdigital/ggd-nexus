@@ -10,13 +10,15 @@ from app.provider_config import get_config
 from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task
 from app.tools.registry import ToolRegistry
 from app.tools.workspace import register_workspace_tools
+from app.tools.computer_use import register_computer_use_tools
 
 
 class AgentTaskRuntime:
     """In-process bounded worker backed by persistent SQLite task and event records."""
 
-    def __init__(self, workspace_factory: Callable):
+    def __init__(self, workspace_factory: Callable, computer_session=None):
         self.workspace_factory = workspace_factory
+        self.computer_session = computer_session
         self._workers: dict[str, asyncio.Task] = {}
 
     def start(self, task_id: str) -> None:
@@ -75,6 +77,8 @@ class AgentTaskRuntime:
                 raise RuntimeError(f"{config.name} has no saved API credential.")
             registry = ToolRegistry()
             register_workspace_tools(registry, self.workspace_factory())
+            if self.computer_session is not None:
+                register_computer_use_tools(registry, self.computer_session)
             result = await AgentExecutor(registry, max_tool_rounds=5).run(
                 _ADAPTERS[config.type], config,
                 [{"role": "user", "content": task["prompt"]}],
