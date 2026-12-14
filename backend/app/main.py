@@ -76,6 +76,7 @@ def startup():
 @app.on_event("shutdown")
 async def shutdown():
     await agent_runtime.shutdown()
+    computer_use_session.stop()
 
 
 @app.get("/health")
