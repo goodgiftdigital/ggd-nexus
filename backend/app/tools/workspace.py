@@ -30,3 +30,29 @@ def register_workspace_tools(registry: ToolRegistry, workspace: WorkspaceService
         lambda args: workspace.create_file(args["path"], args["content"]),
         permission="approval",
     )
+
+
+    registry.register(
+        "workspace.create_folder",
+        {"type": "object", "description": "Create a new folder inside the local Nexus workspace.",
+         "properties": {"path": {"type": "string"}}, "required": ["path"]},
+        lambda args: workspace.create_folder(args["path"]),
+        permission="approval",
+    )
+    registry.register(
+        "workspace.write_file",
+        {"type": "object", "description": "Edit an existing UTF-8 text file only if its current SHA-256 matches the hash returned when it was read.",
+         "properties": {"path": {"type": "string"}, "content": {"type": "string"},
+                        "expected_sha256": {"type": "string"}},
+         "required": ["path", "content", "expected_sha256"]},
+        lambda args: workspace.write_file(args["path"], args["content"], args["expected_sha256"]),
+        permission="approval",
+    )
+    registry.register(
+        "workspace.move_file",
+        {"type": "object", "description": "Move an existing file inside the workspace without overwriting any destination.",
+         "properties": {"source_path": {"type": "string"}, "destination_path": {"type": "string"}},
+         "required": ["source_path", "destination_path"]},
+        lambda args: workspace.move_file(args["source_path"], args["destination_path"]),
+        permission="approval",
+    )
