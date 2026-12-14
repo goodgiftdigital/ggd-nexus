@@ -65,6 +65,14 @@ class WorkspaceFileRequest(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
+class WorkspaceWriteFileRequest(WorkspaceFileRequest):
+    expected_sha256: str = Field(min_length=64, max_length=64)
+
+
+class WorkspaceFolderRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+
+
 computer_use_session = ComputerUseSession()
 agent_runtime = AgentTaskRuntime(get_workspace_service, computer_use_session)
 
@@ -123,6 +131,24 @@ def workspace_create_file(request: WorkspaceFileRequest):
         return get_workspace_service().create_file(request.path, request.content)
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail="That file already exists. Nexus will not overwrite it.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.put("/api/workspace/files")
+def workspace_write_file(request: WorkspaceWriteFileRequest):
+    try:
+        return get_workspace_service().write_file(request.path, request.content, request.expected_sha256)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/folders")
+def workspace_create_folder(request: WorkspaceFolderRequest):
+    try:
+        return get_workspace_service().create_folder(request.path)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail="That folder already exists.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
