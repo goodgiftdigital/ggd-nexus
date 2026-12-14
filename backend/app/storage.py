@@ -1,5 +1,8 @@
 import os
+import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from uuid import uuid4
 from sqlalchemy import create_engine, text
 
@@ -29,6 +32,9 @@ def init_db():
             FOREIGN KEY(task_id) REFERENCES agent_tasks(id)
         )'''))
         conn.execute(text('CREATE INDEX IF NOT EXISTS idx_task_approvals_task_status ON task_approvals(task_id, status)'))
+        conn.execute(text('''CREATE TABLE IF NOT EXISTS business_profile (id INTEGER PRIMARY KEY CHECK (id=1), business_name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', products_services TEXT NOT NULL DEFAULT '', target_audience TEXT NOT NULL DEFAULT '', brand_voice TEXT NOT NULL DEFAULT '', goals TEXT NOT NULL DEFAULT '', channels TEXT NOT NULL DEFAULT '', working_preferences TEXT NOT NULL DEFAULT '', updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)'''))
+        conn.execute(text('''CREATE TABLE IF NOT EXISTS agent_schedules (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, provider TEXT NOT NULL, model TEXT, cadence TEXT NOT NULL, timezone TEXT NOT NULL, next_run_at TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)'''))
+        conn.execute(text('CREATE INDEX IF NOT EXISTS idx_agent_schedules_due ON agent_schedules(enabled, next_run_at)'))
 
 
 def create_agent_task(prompt: str, provider: str, model: str | None = None):
@@ -207,3 +213,118 @@ def consume_task_approval(task_id: str, approval_id: str):
             AND expires_at > CURRENT_TIMESTAMP"""),
             {"approval_id": approval_id, "task_id": task_id})
         return result.rowcount == 1
+
+
+def get_business_profile():
+    with engine.begin() as conn:
+        row = conn.execute(text("SELECT * FROM business_profile WHERE id=1")).mappings().first()
+        if not row:
+            return {"business_name": "", "description": "", "products_services": "",
+                    "target_audience": "", "brand_voice": "", "goals": "",
+                    "channels": "", "working_preferences": "", "updated_at": None}
+        return dict(row)
+
+
+def save_business_profile(profile: dict):
+    fields = ("business_name", "description", "products_services", "target_audience",
+              "brand_voice", "goals", "channels", "working_preferences")
+    values = {key: str(profile.get(key, "") or "").strip() for key in fields}
+    with engine.begin() as conn:
+        conn.execute(text("""INSERT INTO business_profile
+            (id, business_name, description, products_services, target_audience,
+             brand_voice, goals, channels, working_preferences)
+            VALUES (1, :business_name, :description, :products_services, :target_audience,
+             :brand_voice, :goals, :channels, :working_preferences)
+            ON CONFLICT(id) DO UPDATE SET business_name=excluded.business_name,
+             description=excluded.description, products_services=excluded.products_services,
+             target_audience=excluded.target_audience, brand_voice=excluded.brand_voice,
+             goals=excluded.goals, channels=excluded.channels,
+             working_preferences=excluded.working_preferences, updated_at=CURRENT_TIMESTAMP"""), values)
+        row = conn.execute(text("SELECT * FROM business_profile WHERE id=1")).mappings().one()
+        return dict(row)
+
+
+def create_agent_schedule(prompt: str, provider: str, model: str | None, cadence: str,
+                          timezone_name: str, next_run_at: str):
+    if cadence not in {"once", "daily", "weekly"}:
+        raise ValueError("Schedule cadence must be once, daily, or weekly.")
+    ZoneInfo(timezone_name)
+    schedule_id = str(uuid4())
+    with engine.begin() as conn:
+        conn.execute(text("""INSERT INTO agent_schedules
+            (id, prompt, provider, model, cadence, timezone, next_run_at, enabled)
+            VALUES (:id, :prompt, :provider, :model, :cadence, :timezone, :next_run_at, 1)"""),
+            {"id": schedule_id, "prompt": prompt, "provider": provider, "model": model,
+             "cadence": cadence, "timezone": timezone_name, "next_run_at": next_run_at})
+        row = conn.execute(text("SELECT * FROM agent_schedules WHERE id=:id"), {"id": schedule_id}).mappings().one()
+        return dict(row)
+
+
+def list_agent_schedules():
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT * FROM agent_schedules ORDER BY next_run_at")).mappings()
+        return [dict(row) for row in rows]
+
+
+def set_agent_schedule_enabled(schedule_id: str, enabled: bool):
+    with engine.begin() as conn:
+        result = conn.execute(text("""UPDATE agent_schedules SET enabled=:enabled,
+            updated_at=CURRENT_TIMESTAMP WHERE id=:id"""),
+            {"enabled": 1 if enabled else 0, "id": schedule_id})
+        if result.rowcount != 1:
+            raise KeyError("Schedule not found.")
+        row = conn.execute(text("SELECT * FROM agent_schedules WHERE id=:id"), {"id": schedule_id}).mappings().one()
+        return dict(row)
+
+
+def delete_agent_schedule(schedule_id: str):
+    with engine.begin() as conn:
+        result = conn.execute(text("DELETE FROM agent_schedules WHERE id=:id"), {"id": schedule_id})
+        return result.rowcount == 1
+
+
+def claim_due_agent_schedules():
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat(timespec="seconds")
+    created = []
+    with engine.begin() as conn:
+        due = conn.execute(text("""SELECT * FROM agent_schedules
+            WHERE enabled=1 AND next_run_at <= :now ORDER BY next_run_at"""),
+            {"now": now_text}).mappings().all()
+        for schedule in due:
+            next_run = None
+            enabled = 1
+            if schedule["cadence"] == "once":
+                enabled = 0
+            else:
+                zone = ZoneInfo(schedule["timezone"])
+                local_next = datetime.fromisoformat(schedule["next_run_at"]).astimezone(zone)
+                increment = timedelta(days=1 if schedule["cadence"] == "daily" else 7)
+                while local_next.astimezone(timezone.utc) <= now:
+                    local_next += increment
+                next_run = local_next.astimezone(timezone.utc).isoformat(timespec="seconds")
+            updated = conn.execute(text("""UPDATE agent_schedules SET enabled=:enabled,
+                next_run_at=:next_run, updated_at=CURRENT_TIMESTAMP
+                WHERE id=:id AND enabled=1 AND next_run_at=:previous"""),
+                {"enabled": enabled, "next_run": next_run, "id": schedule["id"],
+                 "previous": schedule["next_run_at"]})
+            if updated.rowcount != 1:
+                continue
+            task_id = str(uuid4())
+            conn.execute(text("""INSERT INTO agent_tasks (id, prompt, provider, model, status)
+                VALUES (:id, :prompt, :provider, :model, 'queued')"""),
+                {"id": task_id, "prompt": schedule["prompt"], "provider": schedule["provider"],
+                 "model": schedule["model"]})
+            conn.execute(text("""INSERT INTO task_events (task_id, event_type, message)
+                VALUES (:id, 'schedule.triggered', :message)"""),
+                {"id": task_id, "message": f"Started from scheduled workflow {schedule['id']}."})
+            row = conn.execute(text("SELECT * FROM agent_tasks WHERE id=:id"), {"id": task_id}).mappings().one()
+            created.append(dict(row))
+    return created
+
+
+def list_agent_tasks_for_date(date_value: str):
+    with engine.begin() as conn:
+        rows = conn.execute(text("""SELECT * FROM agent_tasks
+            WHERE date(created_at)=:date ORDER BY created_at DESC"""), {"date": date_value}).mappings()
+        return [dict(row) for row in rows]
