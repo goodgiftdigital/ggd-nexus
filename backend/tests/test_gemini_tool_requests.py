@@ -35,6 +35,8 @@ class GeminiToolRequestTests(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual(seen["body"]["tools"][0]["functionDeclarations"][0]["name"], "workspace.read_file")
         self.assertEqual(seen["body"]["toolConfig"]["functionCallingConfig"]["mode"], "AUTO")
+        self.assertEqual(seen["body"]["tools"][0]["functionDeclarations"][0]["parameters"]["type"], "OBJECT")
+        self.assertEqual(seen["body"]["tools"][0]["functionDeclarations"][0]["parameters"]["properties"]["path"]["type"], "STRING")
 
 
 if __name__ == "__main__":
