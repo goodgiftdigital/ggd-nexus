@@ -324,8 +324,17 @@ def claim_due_agent_schedules():
     return created
 
 
-def list_agent_tasks_for_date(date_value: str):
+def list_agent_tasks_for_date(date_value: str, timezone_name: str = "Africa/Lagos"):
+    try:
+        zone = ZoneInfo(timezone_name)
+        local_start = datetime.strptime(date_value, "%Y-%m-%d").replace(tzinfo=zone)
+    except (ValueError, KeyError) as exc:
+        raise ValueError("Use a valid date and IANA timezone.") from exc
+    local_end = local_start + timedelta(days=1)
+    start_utc = local_start.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    end_utc = local_end.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     with engine.begin() as conn:
         rows = conn.execute(text("""SELECT * FROM agent_tasks
-            WHERE date(created_at)=:date ORDER BY created_at DESC"""), {"date": date_value}).mappings()
+            WHERE created_at >= :start AND created_at < :end
+            ORDER BY created_at DESC"""), {"start": start_utc, "end": end_utc}).mappings()
         return [dict(row) for row in rows]
