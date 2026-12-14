@@ -134,7 +134,7 @@ class WorkspaceService:
                 os.fsync(handle.fileno())
             # Re-check the expected version immediately before the atomic replacement.
             latest_hash = hashlib.sha256(path.read_bytes()).hexdigest()
-            if not hashlib.compare_digest(latest_hash, expected_sha256):
+            if not hmac.compare_digest(latest_hash, expected_sha256):
                 raise ValueError("The file changed while the edit was being prepared. No changes were saved.")
             os.replace(temporary_name, path)
         finally:
