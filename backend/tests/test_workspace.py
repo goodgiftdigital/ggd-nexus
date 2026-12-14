@@ -23,6 +23,29 @@ class WorkspaceServiceTests(unittest.TestCase):
         self.assertTrue(created["created"])
         self.assertEqual((self.root / "drafts/hello.txt").read_text(encoding="utf-8"), "Hello from Nexus")
 
+
+    def test_creates_folder_and_moves_files_without_overwriting(self):
+        self.service.create_folder("archive")
+        (self.root / "notes.txt").write_text("keep", encoding="utf-8")
+        moved = self.service.move_file("notes.txt", "archive/notes.txt")
+        self.assertTrue(moved["moved"])
+        self.assertFalse((self.root / "notes.txt").exists())
+        self.assertEqual((self.root / "archive/notes.txt").read_text(encoding="utf-8"), "keep")
+        (self.root / "other.txt").write_text("existing", encoding="utf-8")
+        with self.assertRaises(FileExistsError):
+            self.service.move_file("archive/notes.txt", "other.txt")
+        self.assertTrue((self.root / "archive/notes.txt").exists())
+
+    def test_edits_only_the_exact_file_version_that_was_read(self):
+        target = self.root / "draft.txt"
+        target.write_text("version one", encoding="utf-8")
+        snapshot = self.service.read_file("draft.txt")
+        result = self.service.write_file("draft.txt", "version two", snapshot["sha256"])
+        self.assertTrue(result["updated"])
+        self.assertEqual(target.read_text(encoding="utf-8"), "version two")
+        with self.assertRaisesRegex(ValueError, "changed since it was read"):
+            self.service.write_file("draft.txt", "stale edit", snapshot["sha256"])
+
     def test_rejects_absolute_and_parent_traversal_paths(self):
         outside = self.root.parent / "outside.txt"
         for path in (str(outside), "../outside.txt", "nested/../../outside.txt"):
