@@ -1,11 +1,13 @@
+import {invoke,isTauri} from '@tauri-apps/api/core'
 const API='http://127.0.0.1:8008'
 
 async function request<T>(path:string, options?:RequestInit):Promise<T>{
+ const engineToken=isTauri()?await invoke<string>('get_engine_token'):''
  const method=(options?.method??'GET').toUpperCase()
  const maxAttempts=method==='GET'?40:1
  for(let attempt=0;attempt<maxAttempts;attempt++){
   let response:Response
-  try{response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(options?.headers||{})}})}
+  try{response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(engineToken?{'X-Nexus-Token':engineToken}:{}),...(options?.headers||{})}})}
   catch(error){if(method!=='GET'||attempt===maxAttempts-1)throw error;await new Promise(resolve=>setTimeout(resolve,500));continue}
   if(!response.ok){let message='Engine request failed ('+response.status+')';try{const data=await response.json();message=data.detail||message}catch{}throw new Error(message)}
   return response.json()
@@ -41,7 +43,8 @@ export const getModelOperation=(id:string)=>request<ModelOperation>('/api/models
 export const cancelModelOperation=(id:string)=>request<{ok:boolean}>('/api/models/operations/'+encodeURIComponent(id)+'/cancel',{method:'POST'})
 export async function importGGUF(file:File,model_name:string):Promise<{operation_id:string}>{
  const form=new FormData();form.append('file',file);form.append('model_name',model_name)
- const response=await fetch(API+'/api/models/ollama/import-gguf',{method:'POST',body:form})
+ const engineToken=isTauri()?await invoke<string>('get_engine_token'):''
+ const response=await fetch(API+'/api/models/ollama/import-gguf',{method:'POST',headers:engineToken?{'X-Nexus-Token':engineToken}:{},body:form})
  if(!response.ok){let message='GGUF import upload failed ('+response.status+')';try{const data=await response.json();message=data.detail||message}catch{}throw new Error(message)}
  return response.json()
 }
