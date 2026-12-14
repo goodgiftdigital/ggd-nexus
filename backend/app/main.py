@@ -214,7 +214,7 @@ def daily_agent_report(date: str):
         raise HTTPException(status_code=422, detail="Date must use YYYY-MM-DD.") from exc
     tasks = list_agent_tasks_for_date(date)
     counts = {status: sum(1 for task in tasks if task["status"] == status)
-              for status in ("queued", "running", "waiting_approval", "completed", "failed", "cancelled", "interrupted")}
+              for status in ("queued", "running", "paused", "waiting_approval", "completed", "failed", "cancelled", "interrupted")}
     return {"date": date, "total": len(tasks), "counts": counts, "tasks": tasks}
 
 
