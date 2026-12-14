@@ -50,7 +50,7 @@ def create_agent_task(prompt: str, provider: str, model: str | None = None):
 
 
 def update_agent_task(task_id: str, *, status: str | None = None, result: str | None = None, error: str | None = None):
-    allowed = {'queued', 'running', 'waiting_approval', 'completed', 'failed', 'cancelled', 'interrupted'}
+    allowed = {'queued', 'running', 'paused', 'waiting_approval', 'completed', 'failed', 'cancelled', 'interrupted'}
     if status is not None and status not in allowed:
         raise ValueError('Unsupported task status.')
     assignments = ['updated_at=CURRENT_TIMESTAMP']
@@ -97,7 +97,7 @@ def list_task_events(task_id: str):
 
 def recover_interrupted_agent_tasks():
     with engine.begin() as conn:
-        rows = conn.execute(text("SELECT id FROM agent_tasks WHERE status IN ('queued', 'running', 'waiting_approval')")).mappings()
+        rows = conn.execute(text("SELECT id FROM agent_tasks WHERE status IN ('queued', 'running', 'paused', 'waiting_approval')")).mappings()
         task_ids = [row['id'] for row in rows]
         for task_id in task_ids:
             conn.execute(text("UPDATE agent_tasks SET status='interrupted', error='The application closed before this task finished.', updated_at=CURRENT_TIMESTAMP WHERE id=:id"), {'id': task_id})
