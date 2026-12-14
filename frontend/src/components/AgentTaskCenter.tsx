@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Activity,AlertCircle,CheckCircle2,Clock3,LoaderCircle,PauseCircle,Play,RefreshCw,ShieldCheck,Square,Terminal,Workflow} from 'lucide-react'
 import ComputerUseMonitor from './ComputerUseMonitor'
+import BusinessAutomationPanel from './BusinessAutomationPanel'
 import {cancelAgentTask,createAgentTask,decideAgentApproval,getAgentTask,getAgentTaskEvents,getAgentTasks,type AgentApproval,type AgentTask,type AgentTaskEvent} from '../services/api'
 
 const statusLabel:Record<string,string>={queued:'Queued',running:'Working',waiting_approval:'Needs approval',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Interrupted'}
@@ -71,6 +72,7 @@ export default function AgentTaskCenter(){
     </>}
    </section>
   </div>
+  <BusinessAutomationPanel/>
   <ComputerUseMonitor/>
   <p className="agent-safety-note"><ShieldCheck size={13}/> Nexus only has access to registered workspace tools in this milestone. File creation requires your approval; existing files are never overwritten.</p>
  </section>
