@@ -63,8 +63,8 @@ class WorkspaceFileRequest(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
-agent_runtime = AgentTaskRuntime(get_workspace_service)
 computer_use_session = ComputerUseSession()
+agent_runtime = AgentTaskRuntime(get_workspace_service, computer_use_session)
 
 
 @app.on_event("startup")
