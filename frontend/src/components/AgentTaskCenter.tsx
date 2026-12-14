@@ -4,7 +4,7 @@ import ComputerUseMonitor from './ComputerUseMonitor'
 import BusinessAutomationPanel from './BusinessAutomationPanel'
 import {cancelAgentTask,createAgentTask,decideAgentApproval,getAgentTask,getAgentTaskEvents,getAgentTasks,pauseAgentTask,resumeAgentTask,type AgentApproval,type AgentTask,type AgentTaskEvent} from '../services/api'
 
-const statusLabel:Record<string,string>={queued:'Queued',running:'Working',waiting_approval:'Needs approval',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Interrupted'}
+const statusLabel:Record<string,string>={queued:'Queued',running:'Working',paused:'Paused',waiting_approval:'Needs approval',completed:'Completed',failed:'Failed',cancelled:'Cancelled',interrupted:'Interrupted'}
 const formatDate=(value:string)=>{try{return new Date(value.replace(' ','T')+'Z').toLocaleString()}catch{return value}}
 export default function AgentTaskCenter(){
  const [tasks,setTasks]=useState<AgentTask[]>([])
