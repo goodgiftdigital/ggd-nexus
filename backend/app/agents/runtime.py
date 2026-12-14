@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Callable
+
+from app.agents.executor import AgentExecutor
+from app.chat import _ADAPTERS, _secret
+from app.provider_config import get_config
+from app.storage import append_task_event, create_task_approval, get_agent_task, update_agent_task
+from app.tools.registry import ToolRegistry
+from app.tools.workspace import register_workspace_tools
+
+
+class AgentTaskRuntime:
+    """In-process bounded worker backed by persistent SQLite task and event records."""
+
+    def __init__(self, workspace_factory: Callable):
+        self.workspace_factory = workspace_factory
+        self._workers: dict[str, asyncio.Task] = {}
+
+    def start(self, task_id: str) -> None:
+        existing = self._workers.get(task_id)
+        if existing and not existing.done():
+            return
+        self._workers[task_id] = asyncio.create_task(self._run(task_id))
+
+    async def resume(self, task_id: str, approval: dict) -> None:
+        task = get_agent_task(task_id)
+        if not task:
+            raise KeyError("Task not found.")
+        if task["status"] != "waiting_approval":
+            raise ValueError("This task is no longer waiting for approval.")
+        action = {"tool_name": approval["tool_name"], "arguments": json.loads(approval["arguments_json"])}
+        update_agent_task(task_id, status="queued", error="")
+        append_task_event(task_id, "task.resumed", "Approved action is being resumed.")
+        self._workers[task_id] = asyncio.create_task(self._run(task_id, action))
+
+    async def cancel(self, task_id: str) -> None:
+        task = get_agent_task(task_id)
+        if not task:
+            raise KeyError("Task not found.")
+        worker = self._workers.get(task_id)
+        if worker and not worker.done():
+            worker.cancel()
+        update_agent_task(task_id, status="cancelled", error="Cancelled by the user.")
+        append_task_event(task_id, "task.cancelled", "Task cancelled by the user.")
+
+    async def _run(self, task_id: str, approved_action: dict | None = None) -> None:
+        task = get_agent_task(task_id)
+        if not task:
+            return
+        try:
+            update_agent_task(task_id, status="running", error="")
+            append_task_event(task_id, "task.started", "AI employee started working.")
+            provider_id = task["provider"]
+            if provider_id == "auto":
+                for candidate in ("gemini", "openrouter", "ollama"):
+                    try:
+                        candidate_config = get_config(candidate)
+                        if candidate_config.enabled and (candidate_config.type == "ollama" or _secret(candidate)):
+                            provider_id = candidate
+                            break
+                    except Exception:
+                        continue
+                else:
+                    raise RuntimeError("No configured AI provider is ready for agent tasks.")
+            config = get_config(provider_id)
+            if not config.enabled:
+                raise RuntimeError("The selected AI provider is disabled.")
+            if task.get("model"):
+                config.model = task["model"]
+            secret = _secret(provider_id)
+            if config.type != "ollama" and not secret:
+                raise RuntimeError(f"{config.name} has no saved API credential.")
+            registry = ToolRegistry()
+            register_workspace_tools(registry, self.workspace_factory())
+            result = await AgentExecutor(registry, max_tool_rounds=5).run(
+                _ADAPTERS[config.type], config,
+                [{"role": "user", "content": task["prompt"]}],
+                secret, approved_action=approved_action,
+            )
+            if result["status"] == "waiting_approval":
+                approval = result["approval"]
+                saved = create_task_approval(
+                    task_id, approval["tool_name"],
+                    json.dumps(approval["arguments"], ensure_ascii=False, sort_keys=True),
+                )
+                update_agent_task(task_id, status="waiting_approval")
+                append_task_event(task_id, "task.waiting_approval", f"Waiting for approval: {saved['tool_name']}.")
+            elif result["status"] == "completed":
+                update_agent_task(task_id, status="completed", result=result["content"])
+                append_task_event(task_id, "task.completed", "Task completed with a final response.")
+            else:
+                update_agent_task(task_id, status="failed", error=result.get("error", "Task failed."))
+                append_task_event(task_id, "task.failed", result.get("error", "Task failed."))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            try:
+                update_agent_task(task_id, status="failed", error=str(exc)[:1000])
+                append_task_event(task_id, "task.failed", str(exc)[:1000])
+            except Exception:
+                pass
+        finally:
+            if self._workers.get(task_id) is asyncio.current_task():
+                self._workers.pop(task_id, None)
+
+    async def shutdown(self) -> None:
+        workers = list(self._workers.values())
+        for worker in workers:
+            worker.cancel()
+        if workers:
+            await asyncio.gather(*workers, return_exceptions=True)
