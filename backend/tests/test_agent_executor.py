@@ -1,0 +1,78 @@
+import asyncio
+import unittest
+
+from app.agents.executor import AgentExecutor
+from app.tools.registry import ToolRegistry
+
+
+class FakeAdapter:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    async def generate_with_tools(self, config, messages, tools, secret=None):
+        self.requests.append({"messages": messages, "tools": tools})
+        return self.responses.pop(0)
+
+
+class AgentExecutorTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = ToolRegistry()
+        self.registry.register(
+            "workspace.read_file",
+            {"type": "object", "description": "Read a file",
+             "properties": {"path": {"type": "string"}}, "required": ["path"]},
+            lambda args: {"content": "hello from file"},
+        )
+        self.registry.register(
+            "workspace.create_file",
+            {"type": "object", "description": "Create a file",
+             "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
+             "required": ["path", "content"]},
+            lambda args: {"created": True},
+            permission="approval",
+        )
+
+    def test_executes_registered_read_tool_and_returns_final_answer(self):
+        adapter = FakeAdapter([
+            {"content": "", "tool_calls": [{"id": "c1", "name": "workspace.read_file",
+                                             "arguments": {"path": "brief.txt"}}]},
+            {"content": "The file says hello from file.", "tool_calls": []},
+        ])
+        async def run():
+            result = await AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Read brief.txt"}]
+            )
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["content"], "The file says hello from file.")
+            self.assertEqual(len(adapter.requests), 2)
+        asyncio.run(run())
+
+    def test_pauses_for_approval_instead_of_executing_write(self):
+        adapter = FakeAdapter([{"content": "", "tool_calls": [{
+            "id": "c2", "name": "workspace.create_file",
+            "arguments": {"path": "new.txt", "content": "draft"}
+        }]}])
+        async def run():
+            result = await AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Create a file"}]
+            )
+            self.assertEqual(result["status"], "waiting_approval")
+            self.assertTrue(result["approval"]["approval_required"])
+            self.assertEqual(len(adapter.requests), 1)
+        asyncio.run(run())
+
+    def test_rejects_unknown_tools_without_execution(self):
+        adapter = FakeAdapter([{"content": "", "tool_calls": [{
+            "id": "c3", "name": "system.run_shell", "arguments": {"command": "whoami"}
+        }]}])
+        async def run():
+            result = await AgentExecutor(self.registry).run(
+                adapter, object(), [{"role": "user", "content": "Run a command"}]
+            )
+            self.assertEqual(result["status"], "failed")
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    unittest.main()
